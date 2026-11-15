@@ -87,11 +87,19 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # Vite base '/ForkStack/' comes from production mode in vite.config.ts;
-      # build-time env (Clerk key, API base) from web/.env.production.
+      # Vite base '/ForkStack/' comes from production mode in vite.config.ts.
+      # Build-time env (Clerk publishable key, API base) comes from the repo
+      # variables of the same names; both are public values.
       # VITE_AUTH_MODE is deliberately unset here: mock auth must never build.
       - name: Build
-        run: npm run build
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+        run: |
+          # A build without the Clerk key loads a blank page, so stop here.
+          test -n "$VITE_CLERK_PUBLISHABLE_KEY" || { echo "VITE_CLERK_PUBLISHABLE_KEY repo variable is not set"; exit 1; }
+          test -n "$VITE_API_BASE" || { echo "VITE_API_BASE repo variable is not set"; exit 1; }
+          npm run build
 
       # GitHub Pages serves 404.html for unknown paths; make it the SPA shell so
       # deep links like /ForkStack/recipes survive a refresh.

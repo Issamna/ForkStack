@@ -33,7 +33,7 @@ npm run dev              # Vite dev server on http://localhost:5173
 npm run build           # production build (base /ForkStack/) -> dist/
 npm run build:cloudfront # base / build -> dist-cloudfront/ (for FrontendStack)
 ```
-`web/.env` (gitignored) holds a real Clerk config for running against Clerk; `web/.env.production` (committed — the Clerk publishable key is public) holds the deploy build's Clerk key + API base. Both define `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE`. A Clerk build requires the publishable key; mock auth (below) does not.
+`web/.env` (gitignored) holds a real Clerk config for running against Clerk. Deploy and CI builds get `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE` from GitHub repo variables of the same names (public values; no `.env` file is committed, so the pipeline's secrets check stays clean). A Clerk build requires the publishable key; mock auth (below) does not.
 
 ### Running the whole app locally
 ```bash
@@ -83,7 +83,7 @@ Recipes may carry a user-uploaded photo. DynamoDB stores only `image_key` (the S
 
 ## Frontend deployment
 
-`deploy.yml` (on push to `main`) runs tests, deploys `AppStack` with `cdk deploy`, then builds `web/` with Vite base `/ForkStack/`, copies `index.html` to `404.html` for SPA deep links, and publishes `web/dist` to the `gh-pages` branch (GitHub Pages). CI does not deploy FrontendStack (the CloudFront mirror, built with `npm run build:cloudfront`). The API base URL comes from `VITE_API_BASE` (`web/.env.production` for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + GitHub Pages) with no origin config; a Clerk **production** instance would need a custom domain (CloudFront, not bare GitHub Pages).
+`deploy.yml` (on push to `main`) runs tests, deploys `AppStack` with `cdk deploy`, then builds `web/` with Vite base `/ForkStack/`, copies `index.html` to `404.html` for SPA deep links, and publishes `web/dist` to the `gh-pages` branch (GitHub Pages). CI does not deploy FrontendStack (the CloudFront mirror, built with `npm run build:cloudfront`). The API base URL comes from `VITE_API_BASE` (the `VITE_API_BASE` repo variable for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + GitHub Pages) with no origin config; a Clerk **production** instance would need a custom domain (CloudFront, not bare GitHub Pages).
 
 ## Shipping a change
 

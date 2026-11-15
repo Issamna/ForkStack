@@ -56,4 +56,4 @@ Two independent deploy paths; **don't trigger either without the owner asking**:
 
 ## 6. After deploy
 
-If `cdk deploy AppStack` recreated the API Gateway (new `execute-api` URL), update `VITE_API_BASE` in `web/.env.production` (and the fallback in `web/src/lib/api.ts`) and rebuild/redeploy the frontend. A proxy `LambdaRestApi` keeps its URL across code-only Lambda updates, so this is only a concern on stack replacement.
+If `cdk deploy AppStack` recreated the API Gateway (new `execute-api` URL), update the `VITE_API_BASE` repo variable (`gh variable set VITE_API_BASE`) (and the fallback in `web/src/lib/api.ts`) and rebuild/redeploy the frontend. A proxy `LambdaRestApi` keeps its URL across code-only Lambda updates, so this is only a concern on stack replacement.

@@ -49,8 +49,11 @@ jobs:
       - run: npm install
       - run: npm run typecheck
 
-      # Build with the production base path, matching what deploys.
+      # Build with the production base path and env, matching what deploys.
       - run: npm run build
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
 
   e2e:
     name: End-to-end

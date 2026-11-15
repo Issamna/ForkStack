@@ -303,7 +303,7 @@ Done when: a recipe from a site that returns 403 to the server can be imported w
 Needs D6. The owner must register the domain and create the Clerk production instance; an agent cannot do either.
 
 - Serve the frontend from the domain. `FrontendStack` (`infrastructure/frontend_stack.py`) already builds S3 and CloudFront with base `/`.
-- Move to a Clerk production instance. The issuer, API address and allowed origins are set in several places: `infrastructure/app_stack.py` (issuer, origins), `web/src/lib/api.ts:13`, `web/.env.production` (key names only), and the content security policy in `frontend_stack.py`. Put them in one configuration source used by CDK and the frontend build.
+- Move to a Clerk production instance. The issuer, API address and allowed origins are set in several places: `infrastructure/app_stack.py` (issuer, origins), `web/src/lib/api.ts:13`, the `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE` GitHub repo variables (moved there from `web/.env.production` on 2026-11-15), and the content security policy in `frontend_stack.py`. Put them in one configuration source used by CDK and the frontend build.
 - Existing users are in the Clerk development instance. With one user this is a re-sign-up, but the `owner_id` on existing data will change. Plan a one-off re-key of that user's data.
 - Not verified in the review: Clerk's current limits and badge on development instances. Check Clerk's documentation.
 
