@@ -187,3 +187,13 @@ body {
     @apply rounded bg-terracotta-tint px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-primary;
   }
 }
+
+/* Printing a recipe: no buttons or headers, and no page tint. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}
