@@ -27,7 +27,7 @@ export default function Layout() {
             alt=""
             className="h-7 w-7 rounded-[7px]"
           />
-          <span className="wordmark hidden sm:inline">fork-stack</span>
+          <span className="wordmark hidden sm:inline">ForkStack</span>
         </Link>
 
         <nav className="order-last flex w-full min-w-0 items-center gap-5 overflow-x-auto pt-1 md:order-none md:w-auto md:pt-0">
