@@ -1,9 +1,10 @@
 import { SignInButton, SignUpButton, useAuth } from "../lib/auth";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import LandingBeforeAfter from "../components/LandingBeforeAfter";
+import LandingFooter from "../components/LandingFooter";
+import LandingHeader from "../components/LandingHeader";
 import { imageForTags } from "../lib/imageHelper";
 import { appUrl } from "../lib/paths";
-
-const base = import.meta.env.BASE_URL;
 
 /**
  * Public marketing page.
@@ -21,69 +22,43 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-paper">
-      {/* Nav */}
-      <header className="mx-auto flex h-[66px] max-w-[1240px] items-center justify-between px-5 sm:px-10">
-        <div className="flex items-center gap-2.5">
-          <img
-            src={`${base}assets/logo.png`}
-            alt=""
-            className="h-8 w-8 rounded-[7px]"
-          />
-          <span className="wordmark">ForkStack</span>
-        </div>
-        <nav className="flex items-center gap-3 sm:gap-5">
-          <a
-            href="#how-it-works"
-            className="hidden text-[14px] font-medium text-muted transition hover:text-primary sm:inline"
-          >
-            How it works
-          </a>
-          <SignInButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
-            <button className="text-[14px] font-medium text-muted transition hover:text-primary">
-              Sign in
-            </button>
-          </SignInButton>
-          <SignUpButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
-            <button className="pill-primary">Start free</button>
-          </SignUpButton>
-        </nav>
-      </header>
+      <LandingHeader showHowItWorks />
 
       <main className="mx-auto max-w-[1240px] px-5 sm:px-10">
         {/* Hero */}
         <section className="grid items-center gap-11 pt-8 sm:pt-14 lg:grid-cols-2">
           <div>
             <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-sage">
-              A minimal recipe book
+              A simple recipe book
             </p>
-            <h1 className="mt-4 font-serif text-[38px] font-semibold leading-[1.03] tracking-[-0.022em] text-primary sm:text-[62px]">
-              The recipes you actually cook, in one place.
+            <h1 className="mt-4 font-serif text-[38px] font-semibold leading-[1.03] tracking-[-0.022em] text-primary sm:text-[56px]">
+              Save recipes from any site, plan your week, and shop from one
+              list.
             </h1>
             <p className="mt-5 max-w-[470px] text-[17px] leading-[1.6] text-[#6E675E]">
-              ForkStack keeps your recipes, plans your week, and hands you the
-              shopping list. No feed, no ads, no life story before the
-              ingredients — just the food you make.
+              Paste a link and ForkStack keeps the ingredients and steps,
+              without the article around them. Your week&apos;s plan and your
+              shopping list are built from the recipes you have saved.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                to="/sample"
+                className="flex h-[50px] items-center justify-center rounded-[26px] bg-terracotta px-7 text-[15px] font-semibold text-white transition hover:brightness-95 sm:h-auto sm:py-3.5"
+              >
+                See a sample recipe
+              </Link>
               <SignUpButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
-                <button className="h-[50px] rounded-[26px] bg-terracotta px-7 text-[15px] font-semibold text-white transition hover:brightness-95 sm:h-auto sm:py-3.5">
-                  Start your recipe book
+                <button className="h-[50px] rounded-[26px] border border-field bg-card px-7 text-[15px] font-semibold text-primary transition hover:border-terracotta-line sm:h-auto sm:py-3.5">
+                  Start free
                 </button>
               </SignUpButton>
-              <SignInButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
-                <button className="h-[50px] rounded-[26px] border border-field bg-card px-7 text-[15px] font-semibold text-primary transition hover:border-terracotta-line sm:h-auto sm:py-3.5">
-                  I already have one
-                </button>
-              </SignInButton>
             </div>
-            <p className="mt-4 text-[13px] text-muted">
-              Free, and private by default. Import your first recipe from a URL
-              in about a minute.
-            </p>
           </div>
 
           <ProductShot />
         </section>
+
+        <LandingBeforeAfter />
 
         {/* Proof cards */}
         <section
@@ -167,7 +142,7 @@ export default function LandingPage() {
             <li>No feed</li>
             <li>No ads</li>
             <li>Private by default</li>
-            <li>Export everything, any time</li>
+            <li>Export your recipes</li>
           </ul>
         </div>
       </section>
@@ -183,7 +158,7 @@ export default function LandingPage() {
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <SignUpButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
             <button className="h-[50px] rounded-[26px] bg-terracotta px-7 text-[15px] font-semibold text-white transition hover:brightness-95 sm:h-auto sm:py-3.5">
-              Start your recipe book
+              Start free
             </button>
           </SignUpButton>
           <SignInButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
@@ -194,18 +169,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="border-t border-line px-5 py-6 sm:px-10">
-        <div className="mx-auto flex max-w-[1240px] items-center gap-2.5">
-          <img
-            src={`${base}assets/logo.png`}
-            alt=""
-            className="h-6 w-6 rounded"
-          />
-          <span className="text-[13px] text-muted">
-            ForkStack — a minimal recipe book.
-          </span>
-        </div>
-      </footer>
+      <LandingFooter />
     </div>
   );
 }

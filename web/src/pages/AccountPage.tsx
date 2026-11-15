@@ -4,10 +4,8 @@ import { useNavigate } from "react-router-dom";
 import BookmarkletLink from "../components/BookmarkletLink";
 import { api, ApiError } from "../lib/api";
 import {
-  getDefaultPublic,
   getDefaultServings,
   getListView,
-  setDefaultPublic,
   setDefaultServings,
   setListView,
   setWeekStart,
@@ -34,7 +32,6 @@ export default function AccountPage() {
 
   const [weekStartDow, setWeekStartDow] = useState(readWeekStartPref);
   const [servings, setServings] = useState<number | "">(getDefaultServings);
-  const [isPublic, setIsPublic] = useState(getDefaultPublic);
   const [listView, setView] = useState<ListView>(getListView);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
@@ -265,35 +262,6 @@ export default function AccountPage() {
                   <option value="recipe">Recipe</option>
                 </select>
               </label>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-4">
-                <span className="text-[14px] text-textgray">
-                  New recipes are public
-                  <span className="meta block">
-                    Public recipes appear in others’ Discover tab.
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isPublic}
-                  onClick={() => {
-                    const v = !isPublic;
-                    setIsPublic(v);
-                    setDefaultPublic(v);
-                    noteSaved();
-                  }}
-                  className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition ${
-                    isPublic ? "bg-accent" : "bg-check"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                      isPublic ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
             </div>
           </section>
         )}
@@ -386,7 +354,7 @@ export default function AccountPage() {
                 Data &amp; export
               </h2>
               <p className="meta mt-1">
-                Your recipes as JSON — everything you’ve saved, yours to take.
+                Your own recipes as a JSON file. Photos, meal plans and shopping lists are not included.
               </p>
               <button
                 onClick={exportRecipes}
@@ -420,8 +388,10 @@ export default function AccountPage() {
                 Delete account data
               </h2>
               <p className="mt-1 text-[13px] text-textgray">
-                Permanently deletes your recipes, meal plans and shopping lists,
-                then signs you out. This cannot be undone.
+                Permanently deletes your recipes, their photos, your meal plans
+                and your shopping lists, then signs you out. This cannot be
+                undone. It does not delete your sign-in account. Delete that
+                separately under Profile &amp; sign-in.
               </p>
               {!confirmDelete ? (
                 <button

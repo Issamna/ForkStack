@@ -3,6 +3,7 @@ import Layout from "./App";
 import RequireAuth from "./components/RequireAuth";
 import CookModePage from "./pages/CookModePage";
 import LandingPage from "./pages/LandingPage";
+import PrivacyPage from "./pages/PrivacyPage";
 import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
 import RecipesPage from "./pages/RecipesPage";
@@ -21,6 +22,7 @@ export const router = createBrowserRouter(
     // Public: the pitch. Signed-in visitors are redirected to /recipes by the
     // page itself, so the marketing shell never wraps the app.
     { path: "/", element: <LandingPage /> },
+    { path: "/privacy", element: <PrivacyPage /> },
     { path: "/sign-in/*", element: <SignInPage /> },
     { path: "/sign-up/*", element: <SignUpPage /> },
     // Cook mode is deliberately outside the shell: full-bleed dark panel with
