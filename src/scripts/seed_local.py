@@ -251,6 +251,40 @@ RECIPES = [
 ]
 
 
+# Another user's public recipes, so the public list and saving have
+# something to show locally. Written for the seed, not taken from a site.
+OTHER_OWNER = "user_local_other"
+OTHER_RECIPES = [
+    {
+        "title": "Garlic Green Beans",
+        "servings": 4, "total_time": 15,
+        "recipe_tags": ["side", "vegetarian"],
+        "ingredients": [
+            {"name": "green beans, trimmed", "quantity": "500", "measurement_type": "g"},
+            {"name": "butter", "quantity": "1", "measurement_type": "tbsp"},
+            {"name": "garlic, sliced", "quantity": "2", "measurement_type": "cloves"},
+        ],
+        "instructions": [
+            {"step_number": 1, "text": "Boil the beans for 4 minutes, then drain."},
+            {"step_number": 2, "text": "Melt the butter, add the garlic for 1 minute, then toss in the beans."},
+        ],
+    },
+    {
+        "title": "Overnight Oats",
+        "servings": 1, "total_time": 5,
+        "recipe_tags": ["breakfast", "vegetarian"],
+        "ingredients": [
+            {"name": "rolled oats", "quantity": "1/2", "measurement_type": "cup"},
+            {"name": "milk", "quantity": "1/2", "measurement_type": "cup"},
+            {"name": "yogurt", "quantity": "2", "measurement_type": "tbsp"},
+        ],
+        "instructions": [
+            {"step_number": 1, "text": "Stir everything together in a jar and leave in the fridge overnight."},
+        ],
+    },
+]
+
+
 def build_plan(owner_id: str, week_start: date, recipe_ids: dict) -> dict:
     """A week with a mix of days, meals, an anytime entry and an eat-out day."""
 
@@ -375,9 +409,8 @@ def main() -> int:
             Item={
                 "recipe_id": rid,
                 "owner_id": args.owner,
-                # A few have share links so the shared page has something to
-                # show locally. (Left out, not None: an index key can't be NULL.)
-                **({"share_token": f"local-share-token-{i:04d}"} if i % 5 == 0 else {}),
+                # A few are public, so the public pages have them locally.
+                "is_shareable": i % 5 == 0,
                 "import_source_url": r.get("import_source_url"),
                 "image_key": None,
                 **{k: v for k, v in r.items() if k not in ("import_source_url", "ingredients")},
@@ -386,6 +419,19 @@ def main() -> int:
             }
         )
     print(f"seeded {len(RECIPES)} recipes for {args.owner}")
+
+    for r in OTHER_RECIPES:
+        recipe_table.put_item(
+            Item={
+                "recipe_id": str(uuid.uuid4()),
+                "owner_id": OTHER_OWNER,
+                "is_shareable": True,
+                "image_key": None,
+                **{k: v for k, v in r.items() if k != "ingredients"},
+                "ingredients": [structure(i) for i in r["ingredients"]],
+            }
+        )
+    print(f"seeded {len(OTHER_RECIPES)} public recipes for {OTHER_OWNER}")
 
     if args.week_start:
         week_start = date.fromisoformat(args.week_start)

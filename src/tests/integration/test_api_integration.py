@@ -38,6 +38,7 @@ def client():
                 "RECIPE_TAG_TABLE": "RecipeTagTable",
                 "MEAL_PLAN_TABLE": "MealPlanWeekTable",
                 "SHOPPING_LIST_TABLE": "ShoppingListWeekTable",
+                "SAVED_RECIPE_TABLE": "SavedRecipeTable",
                 "RECIPE_PHOTO_BUCKET": BUCKET,
             }
         )
@@ -53,8 +54,8 @@ def client():
         import dependencies
         from services import (
             meal_plan_service,
+            public_service,
             recipe_service,
-            shared_service,
             shopping_list_service,
             tag_service,
             user_service,
@@ -64,7 +65,7 @@ def client():
         for module in (
             photos,
             recipe_service,
-            shared_service,
+            public_service,
             tag_service,
             meal_plan_service,
             shopping_list_service,
@@ -320,102 +321,147 @@ def as_user(user_id):
     api.app.dependency_overrides[dependencies.get_current_user] = lambda: user_id
 
 
-class TestShareLinks:
-    def test_shared_link_is_readable_without_sign_in(self, client):
-        import api
+def signed_out():
+    import api
 
-        rid = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
-        token = client.post(f"/recipes/{rid}/share").json()["share_token"]
-        # Sharing again keeps the same link.
-        assert client.post(f"/recipes/{rid}/share").json()["share_token"] == token
+    api.app.dependency_overrides.clear()
 
-        api.app.dependency_overrides.clear()  # no signed-in user at all
-        r = client.get(f"/shared/{token}")
+
+class TestPublicRecipes:
+    def _public(self, client, **overrides):
+        return client.post(
+            "/recipes", json=make_recipe(is_shareable=True, **overrides)
+        ).json()["recipe_id"]
+
+    def test_public_recipe_is_readable_without_sign_in(self, client):
+        rid = self._public(client)
+        signed_out()
+        r = client.get(f"/public/recipes/{rid}")
         assert r.status_code == 200
         body = r.json()
         assert body["title"] == "Test Pasta"
         assert len(body["ingredients"]) == 2
-        for hidden in ("recipe_id", "owner_id", "share_token"):
-            assert hidden not in body
+        assert "owner_id" not in body
 
-    def test_unshared_link_stops_working(self, client):
+    def test_private_recipe_is_not(self, client):
         rid = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
-        token = client.post(f"/recipes/{rid}/share").json()["share_token"]
-        assert client.delete(f"/recipes/{rid}/share").status_code == 200
-        assert client.get(f"/shared/{token}").status_code == 404
+        signed_out()
+        assert client.get(f"/public/recipes/{rid}").status_code == 404
+        assert client.get("/public/recipes/not-a-recipe").status_code == 404
+        assert client.get("/public/recipes/bad..id").status_code == 422
 
-    def test_unknown_and_malformed_tokens(self, client):
-        assert client.get("/shared/" + "x" * 22).status_code == 404
-        assert client.get("/shared/short").status_code == 422
+    def test_public_list_shows_only_public_recipes(self, client):
+        from services import public_service
 
-    def test_editing_keeps_the_link(self, client):
-        rid = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
-        token = client.post(f"/recipes/{rid}/share").json()["share_token"]
-        client.put(f"/recipes/{rid}", json=make_recipe(title="Renamed"))
-        assert client.get(f"/recipes/{rid}").json()["share_token"] == token
-        assert client.get(f"/shared/{token}").json()["title"] == "Renamed"
+        self._public(client, title="Shown")
+        client.post("/recipes", json=make_recipe(title="Hidden"))
+        public_service._cache["items"] = None
+        signed_out()
+        rows = client.get("/public/recipes").json()
+        assert [r["title"] for r in rows] == ["Shown"]
+        assert "owner_id" not in rows[0]
 
-    def test_only_the_owner_can_share(self, client):
-        rid = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
+    def test_making_it_private_stops_the_public_read(self, client):
+        rid = self._public(client)
+        client.put(f"/recipes/{rid}", json=make_recipe(is_shareable=False))
+        signed_out()
+        assert client.get(f"/public/recipes/{rid}").status_code == 404
+
+    def test_signed_in_users_can_open_others_public_recipes_only(self, client):
+        public = self._public(client)
+        private = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
         as_user(OTHER_USER)
-        assert client.post(f"/recipes/{rid}/share").status_code == 403
-        assert client.delete(f"/recipes/{rid}/share").status_code == 403
+        body = client.get(f"/recipes/{public}").json()
+        assert body["owner_id"] is None and body["saved"] is False
+        assert client.get(f"/recipes/{private}").status_code == 403
+        # Read-only: the owner's rules for edits still apply.
+        assert client.put(f"/recipes/{public}", json=make_recipe()).status_code == 403
 
-    def test_save_copies_into_the_visitors_recipes(self, client):
-        rid = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
-        token = client.post(f"/recipes/{rid}/share").json()["share_token"]
 
+class TestSavedRecipes:
+    def _public(self, client, **overrides):
+        return client.post(
+            "/recipes", json=make_recipe(is_shareable=True, **overrides)
+        ).json()["recipe_id"]
+
+    def test_saved_recipe_appears_in_the_list_and_follows_the_owner(self, client):
+        rid = self._public(client)
         as_user(OTHER_USER)
-        saved = client.post(f"/shared/{token}/save").json()
-        assert saved["owner_id"] == OTHER_USER
-        assert saved["recipe_id"] != rid
-        assert saved.get("share_token") is None
-        assert [r["title"] for r in client.get("/recipes").json()] == ["Test Pasta"]
-        # The visitor still can't open the original.
-        assert client.get(f"/recipes/{rid}").status_code == 403
+        assert client.post(f"/recipes/{rid}/save").json()["saved"] is True
+        listed = client.get("/recipes").json()
+        assert [(r["title"], r["saved"]) for r in listed] == [("Test Pasta", True)]
+        assert client.get(f"/recipes/{rid}").json()["saved"] is True
 
-    def test_saved_copy_gets_its_own_photo(self, client):
+        as_user(USER)
+        client.put(f"/recipes/{rid}", json=make_recipe(title="Renamed", is_shareable=True))
+        as_user(OTHER_USER)
+        assert [r["title"] for r in client.get("/recipes").json()] == ["Renamed"]
+
+    def test_it_disappears_when_the_owner_makes_it_private_or_deletes_it(self, client):
+        a = self._public(client, title="A")
+        b = self._public(client, title="B")
+        as_user(OTHER_USER)
+        client.post(f"/recipes/{a}/save")
+        client.post(f"/recipes/{b}/save")
+
+        as_user(USER)
+        client.put(f"/recipes/{a}", json=make_recipe(title="A"))  # now private
+        client.delete(f"/recipes/{b}")
+        as_user(OTHER_USER)
+        assert client.get("/recipes").json() == []
+
+    def test_cannot_save_private_or_own_recipes(self, client):
+        private = client.post("/recipes", json=make_recipe()).json()["recipe_id"]
+        own = self._public(client)
+        assert client.post(f"/recipes/{own}/save").status_code == 404
+        as_user(OTHER_USER)
+        assert client.post(f"/recipes/{private}/save").status_code == 404
+
+    def test_remove_takes_it_off_the_list_only(self, client):
+        rid = self._public(client)
+        as_user(OTHER_USER)
+        client.post(f"/recipes/{rid}/save")
+        assert client.delete(f"/recipes/{rid}/save").status_code == 200
+        assert client.get("/recipes").json() == []
+        as_user(USER)
+        assert client.get(f"/recipes/{rid}").status_code == 200
+
+    def test_editing_makes_an_own_copy_that_replaces_the_saved_one(self, client):
+        rid = self._public(client)
+        as_user(OTHER_USER)
+        client.post(f"/recipes/{rid}/save")
+        copy = client.post(f"/recipes/{rid}/copy").json()
+        assert copy["recipe_id"] != rid
+        assert copy["owner_id"] == OTHER_USER
+        assert copy["is_shareable"] is False
+        listed = client.get("/recipes").json()
+        assert [(r["recipe_id"], r["saved"]) for r in listed] == [(copy["recipe_id"], False)]
+        # The copy is theirs to edit; the original is not.
+        assert client.put(f"/recipes/{copy['recipe_id']}", json=make_recipe(title="Mine")).status_code == 200
+        as_user(USER)
+        assert client.get(f"/recipes/{rid}").json()["title"] == "Test Pasta"
+
+    def test_copy_gets_its_own_photo(self, client):
         from utils import photos
 
         s3 = boto3.client("s3", region_name="us-east-1")
         key = photos.presigned_upload(USER, "image/jpeg")["image_key"]
         s3.put_object(Bucket=BUCKET, Key=key, Body=b"jpeg")
-        rid = client.post("/recipes", json=make_recipe(image_key=key)).json()["recipe_id"]
-        token = client.post(f"/recipes/{rid}/share").json()["share_token"]
+        rid = self._public(client, image_key=key)
 
         as_user(OTHER_USER)
-        copy_key = client.post(f"/shared/{token}/save").json()["image_key"]
+        copy_key = client.post(f"/recipes/{rid}/copy").json()["image_key"]
         assert copy_key != key
         assert photos.owns_key(OTHER_USER, copy_key)
         assert s3.get_object(Bucket=BUCKET, Key=copy_key)["Body"].read() == b"jpeg"
 
-
-class TestShareLinkMigration:
-    def test_shareable_recipes_get_links_and_the_flag_goes(self, client):
-        import importlib.util
-        from pathlib import Path
-
-        path = Path(__file__).resolve().parents[2] / "scripts" / "migrate_share_links.py"
-        spec = importlib.util.spec_from_file_location("migrate_share_links", path)
-        migration = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(migration)
-
-        table = boto3.resource("dynamodb", region_name="us-east-1").Table("RecipeTable")
-        table.put_item(Item={"recipe_id": "a", "owner_id": USER, "title": "A", "is_shareable": True})
-        table.put_item(Item={"recipe_id": "b", "owner_id": USER, "title": "B", "is_shareable": False})
-        table.put_item(Item={"recipe_id": "c", "owner_id": USER, "title": "C"})
-
-        assert migration.migrate(table, apply=False) == {"linked": 1, "flag_removed": 1}
-        assert "share_token" not in table.get_item(Key={"recipe_id": "a"})["Item"]
-
-        assert migration.migrate(table, apply=True) == {"linked": 1, "flag_removed": 1}
-        a = table.get_item(Key={"recipe_id": "a"})["Item"]
-        b = table.get_item(Key={"recipe_id": "b"})["Item"]
-        assert a["share_token"] and "is_shareable" not in a
-        assert "share_token" not in b and "is_shareable" not in b
-        assert client.get(f"/shared/{a['share_token']}").json()["title"] == "A"
-        # Running it again changes nothing.
-        assert migration.migrate(table, apply=True) == {"linked": 0, "flag_removed": 0}
+    def test_account_deletion_removes_saved_rows(self, client):
+        rid = self._public(client)
+        as_user(OTHER_USER)
+        client.post(f"/recipes/{rid}/save")
+        client.delete("/users/me")
+        table = boto3.resource("dynamodb", region_name="us-east-1").Table("SavedRecipeTable")
+        assert table.scan()["Items"] == []
 
 
 class TestPerWeekStorage:

@@ -43,9 +43,12 @@ def _generate_items(user_id: str, week: str, prev_items: list) -> list:
         recipe = recipe_table.get_item(
             Key={"recipe_id": entry["recipe_id"]}
         ).get("Item")
-        # Plan entries carry a client-supplied recipe_id, so only read the
-        # caller's own recipes. (A shared recipe is saved as a copy first.)
-        if not recipe or recipe.get("owner_id") != user_id:
+        # Plan entries carry a client-supplied recipe_id, so only read recipes
+        # the caller can open: their own, or public ones (saved or not). A
+        # recipe its owner has since made private drops off the list.
+        if not recipe or not (
+            recipe.get("owner_id") == user_id or recipe.get("is_shareable") is True
+        ):
             continue
 
         base = parse_servings(recipe.get("servings"))

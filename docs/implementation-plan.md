@@ -25,7 +25,7 @@ Ask before starting the task that depends on each. Do not guess.
 | D2 | Commit `web/package-lock.json`? **Answered 2026-11-14: yes; CI and deploy use `npm ci`.** | 1.4 |
 | D3 | Track `.ergo/` in git, or keep it local? **Answered 2026-11-14: keep it local (gitignored).** | 0.2 |
 | D4 | Which analytics tool, if any. **Answered 2026-11-15: none for now; skip 6.3.** | 6.3 |
-| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? **Answered 2026-11-15: show everything, credit and link the source, `noindex`. Recipes currently marked shareable each get a share link. Rate limiting: the global throttle for now; per-client limiting is an open item before deploy.** | 8 |
+| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? **Answered 2026-11-15: show everything, credit and link the source. Revised the same day (see phase 8): no share tokens; Public/Private per recipe, public recipes readable and listed for anyone without an account, search engines may index them. Rate limiting: the global throttle for now; per-client limiting is an open item before deploy.** | 8 |
 | D6 | Domain name, and who registers it. Needed for a Clerk production instance. | 11 |
 | D7 | What the footer says about who runs the site, and a contact address. **Answered 2026-11-15: "A personal project", no name; contact through the existing Report a problem form.** | 5.4 |
 | D9 | Add this repo's real checks to the Ergo pipeline? **Answered 2026-11-14: yes, all five in the table under task 0.5. Done; pytest runs from `.venv`.** | 0.5 |
@@ -81,7 +81,7 @@ Phases 0 to 5 are small and independent of each other after phase 0. Phases 7 to
 | 5 | Landing page and link preview | M | D1, D7, D8 |
 | 6 | Logging, alarms, usage numbers | S | D4 for 6.3 |
 | 7 | Recipes indexed by owner | M | |
-| 8 | Share links in place of Discover | M | 7, D5, D8 |
+| 8 | Public recipes for everyone, and saving them | M | 7, D5, D8 |
 | 9 | More ways to import | M | 3 |
 | 10 | Search, file import, cuts | M | |
 | 11 | Domain and Clerk production | M | D6 |
@@ -269,19 +269,28 @@ Branch `feat/recipe-owner-index`.
 
 Done when: listing recipes issues a query, not a scan, and all tests pass.
 
-## Phase 8: Share links in place of Discover
+## Phase 8: Public recipes for everyone, and saving them
 
-**Deploy note (2026-11-15):** phase 7 adds `OwnerIndex` and phase 8 adds `ShareTokenIndex` to `RecipeTable`. CloudFormation can add only one GSI to an existing table per update, so phase 7 must be deployed (and the index ACTIVE) before phase 8 is. After phase 8 deploys, run `src/scripts/migrate_share_links.py --table <RecipeTable name>` as a dry run, then with `--apply`.
+**Revised 2026-11-15 by the owner.** The first version built per-recipe share tokens. The owner found that more than was meant: the idea is private versus public recipes, with public ones open to everyone, no account needed. The share tokens, `ShareTokenIndex` and the migration script were removed before anything was deployed. Decisions:
 
-Branch `feat/share-links`. Mockup 3. Needs phase 7, D5 and D8.
+- Each recipe is Public or Private (the existing `is_shareable` field; recipes already public stay public, so no migration).
+- Anyone, signed in or not, can open a public recipe by its link and browse every public recipe on a public list page. Search engines may index them.
+- Signed-in users can **save** another user's public recipe to their list. Saving keeps a pointer, not a copy: the owner's edits show. If the owner makes it private or deletes it, it disappears from the saver's list (and its ingredients from their shopping list).
+- **Editing** a saved recipe makes the saver's own private copy, which replaces the saved one.
 
-- **Backend:** a share token on a recipe, set and cleared by its owner. A read route that needs no sign-in and looks up by token, returning only the fields a visitor should see.
-- **Rate limiting:** the API has one global throttle of 25 requests a second for everyone (`app_stack.py:198-201`). A public route needs a per-client limit. Options: put the API behind CloudFront with a rate rule, or API Gateway usage plans. Agree the approach and its cost with the owner; the code comment there notes WAF costs about $6 a month.
-- **Frontend:** a public page for a shared recipe with "Save to my fork-stack" (which leads to sign-up, then copies the recipe), cook mode and print. Credit and link the source using `import_source_url` (`src/models/recipe.py:32`). Mark the page `noindex`.
-- **Remove:** the Discover tab (`RecipesPage.tsx:328-334`, `:372-375`), the "Public / shows in others' Discover" wording (`RecipeFormPage.tsx:410-432`), and the behaviour where shareable recipes appear in other users' lists (`recipe_service.py:77-78`, `:101`). Decide with the owner what happens to recipes currently marked shareable.
-- **Limit to know about:** a separate link preview per shared recipe needs tags written by a server. GitHub Pages cannot do that. It becomes possible after phase 11.
+**Backend (done locally):** `public_service.py` (`GET /public/recipes`, `GET /public/recipes/{id}`, no sign-in, owner never returned); `POST`/`DELETE /recipes/{id}/save`, `POST /recipes/{id}/copy`; `SavedRecipeTable` (`user_id`, `recipe_id`), `PAY_PER_REQUEST`, RETAIN. The public list is a filtered scan cached for a minute per Lambda instance, so a recipe made private can stay on the list for up to a minute (its page stops working at once). Replace the scan with a sparse index if public recipes grow into the thousands.
 
-Done when: a shared link opens in a private window without sign-in, an unshared recipe's link does not, and no user sees another user's recipes in their own list.
+**Frontend (to build):**
+- Public/Private switch on the recipe form (plain wording: "Public: anyone can see it, without an account").
+- Public pages outside sign-in: the list (`/discover`) and a recipe (`/r/:id`) with cook mode and print, crediting `import_source_url`. "Save" (signed out: sign up first, then save) and, for the owner, "Edit".
+- The recipes list shows saved recipes marked as saved, with Remove. Opening a saved recipe is read-only; Edit asks to make a copy, then opens the copy in the editor.
+- The signed-in Discover tab goes; the public list replaces it.
+
+**Rate limiting:** the API has one global throttle of 25 requests a second for everyone (`app_stack.py`). Public pages make a per-client limit more important. Options: put the API behind CloudFront with a rate rule (WAF, about $6 a month), or API Gateway usage plans. Agree the approach and its cost with the owner before deploying.
+
+**Limit to know about:** a link preview per public recipe needs tags written by a server. GitHub Pages cannot do that. It becomes possible after phase 11.
+
+Done when: a public recipe and the public list open in a private window without sign-in, a private recipe does not, saving and removing work, editing a saved recipe makes a copy, and a recipe the owner makes private disappears from savers' lists.
 
 ## Phase 9: More ways to import
 

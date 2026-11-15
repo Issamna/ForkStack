@@ -35,6 +35,9 @@ class RecipeIn(BaseModel):
     title: str
     ingredients: List[Ingredient]
     instructions: List[InstructionStep]
+    # Public: anyone can read it, without an account, and it is listed on
+    # /public/recipes. Shown as Public/Private in the app.
+    is_shareable: bool = False
     owner_id: Optional[str] = None
     import_source_url: Optional[str] = None
     recipe_tags: Optional[list[str]] = []
@@ -57,26 +60,28 @@ class RecipeOut(RecipeIn):
     recipe_id: str
     # Presigned GET minted per response -- short-lived, so never persisted.
     image_url: Optional[str] = None
-    # Set while the recipe has a share link. Response-only: the owner turns
-    # sharing on and off through /recipes/{id}/share, never through PUT.
-    share_token: Optional[str] = None
+    # True when this is another user's public recipe the caller saved. Their
+    # list shows it, read-only; owner_id is left out for recipes not theirs.
+    saved: bool = False
 
 
-class ShareOut(BaseModel):
-    share_token: str
+class PublicRecipeSummary(BaseModel):
+    """One row of the public list. No owner."""
 
-
-class SharedRecipeOut(BaseModel):
-    """What a visitor with a share link sees. No ids, no owner."""
-
+    recipe_id: str
     title: str
-    ingredients: List[Ingredient]
-    instructions: List[InstructionStep]
     recipe_tags: Optional[list[str]] = []
     servings: Optional[int] = None
     total_time: Optional[int] = None
-    import_source_url: Optional[str] = None
     image_url: Optional[str] = None
+
+
+class PublicRecipeOut(PublicRecipeSummary):
+    """A public recipe as anyone sees it, signed in or not. No owner."""
+
+    ingredients: List[Ingredient]
+    instructions: List[InstructionStep]
+    import_source_url: Optional[str] = None
 
 
 class PhotoUploadIn(BaseModel):

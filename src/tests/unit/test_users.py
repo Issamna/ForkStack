@@ -21,11 +21,12 @@ class TestAuthRequired:
 # Login/register/change-password are gone -- Clerk owns them. The only remaining
 # /users endpoint deletes the app data (recipes, meal plan, shopping list) that
 # this app stores for the signed-in user.
+@patch("services.user_service.saved_table")
 @patch("services.user_service.shopping_list_table")
 @patch("services.user_service.meal_plan_table")
 @patch("services.user_service.recipe_table")
 class TestDeleteMyData:
-    def test_delete_cascades_app_data(self, mock_recipe, mock_meal, mock_shop):
+    def test_delete_cascades_app_data(self, mock_recipe, mock_meal, mock_shop, mock_saved):
         mock_recipe.query.return_value = {
             "Items": [{"recipe_id": "r1"}, {"recipe_id": "r2"}]
         }
@@ -38,12 +39,13 @@ class TestDeleteMyData:
         assert r.status_code == 200
         assert r.json()["recipes_deleted"] == 2
         assert mock_recipe.delete_item.call_count == 2
-        # Every stored week is removed, found by querying the user's key.
-        for table in (mock_meal, mock_shop):
+        # Every stored week and saved recipe is removed, found by querying
+        # the user's key.
+        for table in (mock_meal, mock_shop, mock_saved):
             _, kwargs = table.query.call_args
             assert "KeyConditionExpression" in kwargs
 
-    def test_delete_removes_recipe_photos(self, mock_recipe, mock_meal, mock_shop):
+    def test_delete_removes_recipe_photos(self, mock_recipe, mock_meal, mock_shop, mock_saved):
         mock_recipe.query.return_value = {
             "Items": [
                 {"recipe_id": "r1", "image_key": f"recipes/{USER}/a.jpg"},

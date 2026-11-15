@@ -35,8 +35,6 @@ def query_all(table, **kwargs) -> list:
 # Global secondary index on RecipeTable by owner, so a user's recipes are a
 # query instead of a scan of everyone's. Mirrors infrastructure/app_stack.py.
 RECIPE_OWNER_INDEX = "OwnerIndex"
-# Sparse index on share_token: only recipes with a share link are in it.
-SHARE_TOKEN_INDEX = "ShareTokenIndex"
 
 
 # Key schema of every table, as AppStack deploys it: (partition, sort).
@@ -46,6 +44,8 @@ TABLE_KEYS = {
     # One item per user per week (Monday's ISO date).
     "MealPlanWeekTable": ("user_id", "week"),
     "ShoppingListWeekTable": ("user_id", "week"),
+    # Other users' public recipes a user saved to their list.
+    "SavedRecipeTable": ("user_id", "recipe_id"),
 }
 
 
@@ -65,19 +65,14 @@ def table_definition(name: str) -> dict:
         "BillingMode": "PAY_PER_REQUEST",
     }
     if name == "RecipeTable":
-        definition["AttributeDefinitions"] += [
-            {"AttributeName": "owner_id", "AttributeType": "S"},
-            {"AttributeName": "share_token", "AttributeType": "S"},
-        ]
+        definition["AttributeDefinitions"].append(
+            {"AttributeName": "owner_id", "AttributeType": "S"}
+        )
         definition["GlobalSecondaryIndexes"] = [
             {
-                "IndexName": index,
-                "KeySchema": [{"AttributeName": attr, "KeyType": "HASH"}],
+                "IndexName": RECIPE_OWNER_INDEX,
+                "KeySchema": [{"AttributeName": "owner_id", "KeyType": "HASH"}],
                 "Projection": {"ProjectionType": "ALL"},
             }
-            for index, attr in (
-                (RECIPE_OWNER_INDEX, "owner_id"),
-                (SHARE_TOKEN_INDEX, "share_token"),
-            )
         ]
     return definition

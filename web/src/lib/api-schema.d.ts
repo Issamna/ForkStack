@@ -39,6 +39,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public */
+        get: operations["list_public_public_recipes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/recipes/{recipe_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Public */
+        get: operations["read_public_public_recipes__recipe_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recipes": {
         parameters: {
             query?: never;
@@ -46,7 +80,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List All */
+        /**
+         * List All
+         * @description The caller's own recipes, then the public recipes they saved.
+         */
         get: operations["list_all_recipes_get"];
         put?: never;
         /** Create */
@@ -171,6 +208,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recipes/{recipe_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Recipe
+         * @description Make the caller's own private copy of another user's public recipe,
+         *     which they can then edit. A saved one is replaced by the copy.
+         */
+        post: operations["copy_recipe_recipes__recipe_id__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recipes/{recipe_id}/pdf": {
         parameters: {
             query?: never;
@@ -188,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/recipes/{recipe_id}/share": {
+    "/recipes/{recipe_id}/save": {
         parameters: {
             query?: never;
             header?: never;
@@ -198,52 +256,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Share
-         * @description Turn on the share link (idempotent: an existing link is kept).
+         * Save
+         * @description Save another user's public recipe to the caller's list, without
+         *     copying it: the owner's later edits show, and it drops out of the list if
+         *     the owner makes it private or deletes it.
          */
-        post: operations["share_recipes__recipe_id__share_post"];
+        post: operations["save_recipes__recipe_id__save_post"];
         /**
-         * Unshare
-         * @description Turn off the share link. The old link stops working at once.
+         * Unsave
+         * @description Take a saved recipe off the caller's list. The owner's recipe is untouched.
          */
-        delete: operations["unshare_recipes__recipe_id__share_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/shared/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Shared */
-        get: operations["read_shared_shared__token__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/shared/{token}/save": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save Copy
-         * @description Copy a shared recipe into the caller's own recipes.
-         */
-        post: operations["save_copy_shared__token__save_post"];
-        delete?: never;
+        delete: operations["unsave_recipes__recipe_id__save_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -476,6 +499,54 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * PublicRecipeOut
+         * @description A public recipe as anyone sees it, signed in or not. No owner.
+         */
+        PublicRecipeOut: {
+            /** Image Url */
+            image_url?: string | null;
+            /** Import Source Url */
+            import_source_url?: string | null;
+            /** Ingredients */
+            ingredients: components["schemas"]["Ingredient"][];
+            /** Instructions */
+            instructions: components["schemas"]["InstructionStep"][];
+            /** Recipe Id */
+            recipe_id: string;
+            /**
+             * Recipe Tags
+             * @default []
+             */
+            recipe_tags: string[] | null;
+            /** Servings */
+            servings?: number | null;
+            /** Title */
+            title: string;
+            /** Total Time */
+            total_time?: number | null;
+        };
+        /**
+         * PublicRecipeSummary
+         * @description One row of the public list. No owner.
+         */
+        PublicRecipeSummary: {
+            /** Image Url */
+            image_url?: string | null;
+            /** Recipe Id */
+            recipe_id: string;
+            /**
+             * Recipe Tags
+             * @default []
+             */
+            recipe_tags: string[] | null;
+            /** Servings */
+            servings?: number | null;
+            /** Title */
+            title: string;
+            /** Total Time */
+            total_time?: number | null;
+        };
         /** RecipeIn */
         RecipeIn: {
             /** Image Key */
@@ -486,6 +557,11 @@ export interface components {
             ingredients: components["schemas"]["Ingredient"][];
             /** Instructions */
             instructions: components["schemas"]["InstructionStep"][];
+            /**
+             * Is Shareable
+             * @default false
+             */
+            is_shareable: boolean;
             /** Owner Id */
             owner_id?: string | null;
             /**
@@ -512,6 +588,11 @@ export interface components {
             ingredients: components["schemas"]["Ingredient"][];
             /** Instructions */
             instructions: components["schemas"]["InstructionStep"][];
+            /**
+             * Is Shareable
+             * @default false
+             */
+            is_shareable: boolean;
             /** Owner Id */
             owner_id?: string | null;
             /** Recipe Id */
@@ -521,10 +602,13 @@ export interface components {
              * @default []
              */
             recipe_tags: string[] | null;
+            /**
+             * Saved
+             * @default false
+             */
+            saved: boolean;
             /** Servings */
             servings?: number | null;
-            /** Share Token */
-            share_token?: string | null;
             /** Title */
             title: string;
             /** Total Time */
@@ -536,36 +620,6 @@ export interface components {
             id?: string | null;
             /** Name */
             name: string;
-        };
-        /** ShareOut */
-        ShareOut: {
-            /** Share Token */
-            share_token: string;
-        };
-        /**
-         * SharedRecipeOut
-         * @description What a visitor with a share link sees. No ids, no owner.
-         */
-        SharedRecipeOut: {
-            /** Image Url */
-            image_url?: string | null;
-            /** Import Source Url */
-            import_source_url?: string | null;
-            /** Ingredients */
-            ingredients: components["schemas"]["Ingredient"][];
-            /** Instructions */
-            instructions: components["schemas"]["InstructionStep"][];
-            /**
-             * Recipe Tags
-             * @default []
-             */
-            recipe_tags: string[] | null;
-            /** Servings */
-            servings?: number | null;
-            /** Title */
-            title: string;
-            /** Total Time */
-            total_time?: number | null;
         };
         /** ShoppingItem */
         ShoppingItem: {
@@ -751,6 +805,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_public_public_recipes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRecipeSummary"][];
+                };
+            };
+        };
+    };
+    read_public_public_recipes__recipe_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRecipeOut"];
                 };
             };
             /** @description Validation Error */
@@ -1077,6 +1182,37 @@ export interface operations {
             };
         };
     };
+    copy_recipe_recipes__recipe_id__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_pdf_recipes__recipe_id__pdf_get: {
         parameters: {
             query?: never;
@@ -1108,7 +1244,7 @@ export interface operations {
             };
         };
     };
-    share_recipes__recipe_id__share_post: {
+    save_recipes__recipe_id__save_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1125,7 +1261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareOut"];
+                    "application/json": components["schemas"]["RecipeOut"];
                 };
             };
             /** @description Validation Error */
@@ -1139,7 +1275,7 @@ export interface operations {
             };
         };
     };
-    unshare_recipes__recipe_id__share_delete: {
+    unsave_recipes__recipe_id__save_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -1157,68 +1293,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_shared_shared__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharedRecipeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    save_copy_shared__token__save_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecipeOut"];
                 };
             };
             /** @description Validation Error */

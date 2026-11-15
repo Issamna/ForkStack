@@ -52,15 +52,6 @@ class AppStack(Stack):
             ),
             projection_type=dynamodb.ProjectionType.ALL,
         )
-        # Share links: sparse, so only shared recipes are in it. Name must
-        # match SHARE_TOKEN_INDEX in src/utils/db.py.
-        recipe_table.add_global_secondary_index(
-            index_name="ShareTokenIndex",
-            partition_key=dynamodb.Attribute(
-                name="share_token", type=dynamodb.AttributeType.STRING
-            ),
-            projection_type=dynamodb.ProjectionType.ALL,
-        )
         recipe_tag_table = dynamodb.Table(
             self,
             "RecipeTagTable",
@@ -117,6 +108,22 @@ class AppStack(Stack):
 
         meal_plan_table = week_table("MealPlanWeekTable")
         shopping_list_table = week_table("ShoppingListWeekTable")
+
+        # Other users' public recipes a user saved to their list. A row is
+        # only a pointer: the recipe stays its owner's.
+        saved_recipe_table = dynamodb.Table(
+            self,
+            "SavedRecipeTable",
+            partition_key=dynamodb.Attribute(
+                name="user_id", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="recipe_id", type=dynamodb.AttributeType.STRING
+            ),
+            point_in_time_recovery=True,
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.RETAIN,
+        )
 
         # Clerk owns auth. The backend only needs the issuer URL to fetch Clerk's
         # public keys (JWKS) for token verification -- no secret. The publishable
@@ -178,6 +185,7 @@ class AppStack(Stack):
                 "RECIPE_TAG_TABLE": recipe_tag_table.table_name,
                 "MEAL_PLAN_TABLE": meal_plan_table.table_name,
                 "SHOPPING_LIST_TABLE": shopping_list_table.table_name,
+                "SAVED_RECIPE_TABLE": saved_recipe_table.table_name,
                 "CLERK_ISSUER": clerk_issuer,
                 "CLERK_AUTHORIZED_PARTIES": frontend_origins,
                 "ALLOWED_ORIGINS": frontend_origins,
@@ -207,6 +215,7 @@ class AppStack(Stack):
         recipe_tag_table.grant_read_write_data(lambda_fn)
         meal_plan_table.grant_read_write_data(lambda_fn)
         shopping_list_table.grant_read_write_data(lambda_fn)
+        saved_recipe_table.grant_read_write_data(lambda_fn)
 
         # With a handful of users and no monitoring, the way you learn the API
         # is broken is by trying to use it. These alarms close that gap.

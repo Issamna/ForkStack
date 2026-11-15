@@ -8,7 +8,7 @@ ForkStack is a personal recipe app. You keep your recipes in one place, plan mea
 - **Meal plan.** Assign recipes to days and meals for a given week.
 - **Shopping list.** Generate a list from a week's meal plan. Quantities are scaled by servings and combined across recipes, and items are grouped by grocery aisle. Checked, removed and custom items are kept when you regenerate.
 - **Cook mode.** A step-by-step view of a recipe with timers for each step.
-- **Sign-in.** Accounts and sign-in are handled by Clerk. Each user sees their own recipes, plus recipes other users have marked as shareable.
+- **Sign-in.** Accounts and sign-in are handled by Clerk. Each user sees their own recipes, and can make any recipe public: anyone can then see it, with or without an account, and signed-in users can save it to their own list.
 
 ## Stack
 

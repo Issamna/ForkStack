@@ -1,4 +1,6 @@
 from unittest.mock import patch
+
+import pytest
 from fastapi.testclient import TestClient
 from api import app
 from tests.helpers import auth
@@ -19,6 +21,15 @@ sample_recipe = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_saved_recipes():
+    """Every test here runs with an empty saved-recipes table."""
+    with patch("services.recipe_service.saved_table") as saved:
+        saved.query.return_value = {"Items": []}
+        saved.get_item.return_value = {}
+        yield saved
+
+
 @patch("services.recipe_service.table")
 class TestRecipeAPI:
 
@@ -35,8 +46,8 @@ class TestRecipeAPI:
         assert client.post("/recipes", json=sample_recipe).status_code == 401
 
     def test_list_recipes(self, mock_table):
-        # Only the caller's own recipes, read from the owner index; other
-        # users' recipes are reached by share link, never listed.
+        # The caller's own recipes, read from the owner index, plus any public
+        # ones they saved (none here). Never a scan of everyone's.
         mock_table.query.return_value = {
             "Items": [dict(recipe_id="abc", **sample_recipe)]
         }
@@ -57,6 +68,28 @@ class TestRecipeAPI:
         response = client.get(f"/recipes/{recipe_id}", headers=AUTH)
         assert response.status_code == 200
         assert response.json()["recipe_id"] == recipe_id
+
+    def test_another_users_private_recipe_is_refused(self, mock_table):
+        mock_table.get_item.return_value = {
+            "Item": dict(sample_recipe, recipe_id="x", owner_id="someone-else", is_shareable=False)
+        }
+        assert client.get("/recipes/x", headers=AUTH).status_code == 403
+
+    def test_another_users_public_recipe_is_readable_without_its_owner(self, mock_table):
+        mock_table.get_item.return_value = {
+            "Item": dict(sample_recipe, recipe_id="x", owner_id="someone-else", is_shareable=True)
+        }
+        body = client.get("/recipes/x", headers=AUTH).json()
+        assert body["title"] == "Grilled Cheese"
+        assert body["owner_id"] is None
+        assert body["saved"] is False
+
+    def test_saving_a_private_recipe_reads_as_not_found(self, mock_table, no_saved_recipes):
+        mock_table.get_item.return_value = {
+            "Item": dict(sample_recipe, recipe_id="x", owner_id="someone-else", is_shareable=False)
+        }
+        assert client.post("/recipes/x/save", headers=AUTH).status_code == 404
+        no_saved_recipes.put_item.assert_not_called()
 
     def test_update_recipe(self, mock_table):
         recipe_id = "abc123"

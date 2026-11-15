@@ -25,8 +25,10 @@ export interface Recipe {
   title: string;
   ingredients: Ingredient[];
   instructions: InstructionStep[];
+  /** Public: anyone can see it, with or without an account. */
   is_shareable: boolean;
-  owner_id?: string;
+  /** Left out (null) for another user's recipe. */
+  owner_id?: string | null;
   import_source_url?: string;
   recipe_tags?: string[];
   servings?: number | null;
@@ -36,13 +38,14 @@ export interface Recipe {
   image_key?: string | null;
   /** Short-lived presigned URL, minted per response. Never send this back. */
   image_url?: string | null;
-  /** Set while the recipe has a share link. Response-only. */
-  share_token?: string | null;
+  /** Another user's public recipe the caller saved. Response-only. */
+  saved?: boolean;
 }
 
-/** What a visitor with a share link sees: no ids and no owner. */
-export type SharedRecipe = Pick<
+/** A public recipe as anyone sees it, signed in or not. No owner. */
+export type PublicRecipe = Pick<
   Recipe,
+  | "recipe_id"
   | "title"
   | "ingredients"
   | "instructions"
@@ -51,6 +54,12 @@ export type SharedRecipe = Pick<
   | "total_time"
   | "import_source_url"
   | "image_url"
+>;
+
+/** One row of the public list. */
+export type PublicRecipeSummary = Pick<
+  Recipe,
+  "recipe_id" | "title" | "recipe_tags" | "servings" | "total_time" | "image_url"
 >;
 
 /**

@@ -3,7 +3,6 @@ import boto3
 import logging
 import os
 import re
-import secrets
 import uuid
 
 from boto3.dynamodb.conditions import Key
@@ -18,7 +17,6 @@ from models.recipe import (
     RecipeIn,
     RecipeOut,
     HTMLIn,
-    ShareOut,
     TextIn,
     URLIn,
 )
@@ -31,6 +29,8 @@ from utils.pdf import build_recipe_pdf
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ.get("RECIPE_TABLE", "RecipesTable"))
+# Other users' public recipes each user has saved: (user_id, recipe_id).
+saved_table = dynamodb.Table(os.environ.get("SAVED_RECIPE_TABLE", "SavedRecipeTable"))
 
 router = APIRouter()
 
@@ -60,6 +60,7 @@ def create(recipe: RecipeIn, current_user_id: str = Depends(get_current_user)):
         "title": recipe.title,
         "ingredients": [structure(i.dict()) for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
+        "is_shareable": recipe.is_shareable,
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,
         "recipe_tags": recipe.recipe_tags,
@@ -91,19 +92,61 @@ def owned_by(user_id: str, **kwargs) -> list:
     )
 
 
-def _owned_item(recipe_id: str, user_id: str) -> dict:
-    """The recipe if it exists and the caller owns it, else 404/403."""
+def is_public(item: dict | None) -> bool:
+    return bool(item) and item.get("is_shareable") is True
+
+
+def _readable_item(recipe_id: str, user_id: str) -> dict:
+    """The recipe if the caller owns it or it is public, else 404/403."""
     item = table.get_item(Key={"recipe_id": recipe_id}).get("Item")
     if not item:
         raise HTTPException(status_code=404, detail="Recipe not found")
-    if item.get("owner_id") != user_id:
+    if item.get("owner_id") != user_id and not is_public(item):
         raise HTTPException(status_code=403, detail="Access denied")
     return item
 
 
+def _public_item(recipe_id: str, user_id: str) -> dict:
+    """Another user's public recipe, else 404 (a private one is not revealed)."""
+    item = table.get_item(Key={"recipe_id": recipe_id}).get("Item")
+    if not is_public(item) or item.get("owner_id") == user_id:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return item
+
+
+def _as_seen_by(item: dict, user_id: str, saved: bool = False) -> dict:
+    """The recipe as this caller sees it. Another user's id is left out."""
+    if item.get("owner_id") == user_id:
+        return _with_photo(item)
+    return {**_with_photo(item), "owner_id": None, "saved": saved}
+
+
+def _is_saved(user_id: str, recipe_id: str) -> bool:
+    key = {"user_id": user_id, "recipe_id": recipe_id}
+    return "Item" in saved_table.get_item(Key=key)
+
+
+def saved_by(user_id: str) -> list:
+    """Recipes this user saved that are still public. A recipe its owner made
+    private or deleted drops out here (the saved row is left; it is cheap)."""
+    rows = query_all(saved_table, KeyConditionExpression=Key("user_id").eq(user_id))
+    items = []
+    for row in rows:
+        item = table.get_item(Key={"recipe_id": row["recipe_id"]}).get("Item")
+        if is_public(item) and item.get("owner_id") != user_id:
+            items.append(item)
+    return items
+
+
 @router.get("", response_model=List[RecipeOut])
 def list_all(current_user_id: str = Depends(get_current_user)):
-    return [_with_photo(item) for item in owned_by(current_user_id)]
+    """The caller's own recipes, then the public recipes they saved."""
+    own = [_with_photo(item) for item in owned_by(current_user_id)]
+    saved = [
+        _as_seen_by(item, current_user_id, saved=True)
+        for item in saved_by(current_user_id)
+    ]
+    return own + saved
 
 
 @router.get("/search", response_model=List[RecipeOut])
@@ -117,12 +160,15 @@ def search(title: str, current_user_id: str = Depends(get_current_user)):
 
 @router.get("/{recipe_id}", response_model=RecipeOut)
 def get(recipe_id: str, user_id: str = Depends(get_current_user)):
-    return _with_photo(_owned_item(recipe_id, user_id))
+    item = _readable_item(recipe_id, user_id)
+    if item.get("owner_id") == user_id:
+        return _with_photo(item)
+    return _as_seen_by(item, user_id, saved=_is_saved(user_id, recipe_id))
 
 
 @router.get("/{recipe_id}/pdf")
 def get_pdf(recipe_id: str, user_id: str = Depends(get_current_user)):
-    item = _owned_item(recipe_id, user_id)
+    item = _readable_item(recipe_id, user_id)
 
     pdf_bytes = build_recipe_pdf(item)
     slug = re.sub(r"[^a-z0-9]+", "-", (item.get("title") or "recipe").lower()).strip("-")
@@ -151,6 +197,7 @@ def update(
         "title": recipe.title,
         "ingredients": [structure(i.dict()) for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
+        "is_shareable": recipe.is_shareable,
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,
         "recipe_tags": recipe.recipe_tags,
@@ -158,9 +205,6 @@ def update(
         "total_time": recipe.total_time,
         "image_key": new_key,
     }
-    # The PUT body can't carry the share link; keep the one the recipe has.
-    if item.get("share_token"):
-        updated["share_token"] = item["share_token"]
     table.put_item(Item=updated)
     # Swapping or clearing the photo orphans the old object, which nothing else
     # would ever collect.
@@ -170,30 +214,45 @@ def update(
     return _with_photo(updated)
 
 
-@router.post("/{recipe_id}/share", response_model=ShareOut)
-def share(recipe_id: str, current_user_id: str = Depends(get_current_user)):
-    """Turn on the share link (idempotent: an existing link is kept)."""
-    item = _owned_item(recipe_id, current_user_id)
-    token = item.get("share_token")
-    if not token:
-        # 128 bits: links are unguessable, so they can't be enumerated.
-        token = secrets.token_urlsafe(16)
-        table.update_item(
-            Key={"recipe_id": recipe_id},
-            UpdateExpression="SET share_token = :t",
-            ExpressionAttributeValues={":t": token},
-        )
-    return {"share_token": token}
+@router.post("/{recipe_id}/save", response_model=RecipeOut)
+def save(recipe_id: str, current_user_id: str = Depends(get_current_user)):
+    """Save another user's public recipe to the caller's list, without
+    copying it: the owner's later edits show, and it drops out of the list if
+    the owner makes it private or deletes it."""
+    item = _public_item(recipe_id, current_user_id)
+    saved_table.put_item(Item={"user_id": current_user_id, "recipe_id": recipe_id})
+    return _as_seen_by(item, current_user_id, saved=True)
 
 
-@router.delete("/{recipe_id}/share")
-def unshare(recipe_id: str, current_user_id: str = Depends(get_current_user)):
-    """Turn off the share link. The old link stops working at once."""
-    _owned_item(recipe_id, current_user_id)
-    table.update_item(
-        Key={"recipe_id": recipe_id}, UpdateExpression="REMOVE share_token"
-    )
-    return {"message": "Sharing turned off"}
+@router.delete("/{recipe_id}/save")
+def unsave(recipe_id: str, current_user_id: str = Depends(get_current_user)):
+    """Take a saved recipe off the caller's list. The owner's recipe is untouched."""
+    saved_table.delete_item(Key={"user_id": current_user_id, "recipe_id": recipe_id})
+    return {"message": "Removed from your recipes"}
+
+
+@router.post("/{recipe_id}/copy", response_model=RecipeOut)
+def copy_recipe(recipe_id: str, current_user_id: str = Depends(get_current_user)):
+    """Make the caller's own private copy of another user's public recipe,
+    which they can then edit. A saved one is replaced by the copy."""
+    item = _public_item(recipe_id, current_user_id)
+    new = {
+        "recipe_id": str(uuid.uuid4()),
+        "owner_id": current_user_id,
+        "is_shareable": False,
+        "title": item.get("title", ""),
+        "ingredients": [structure(i) for i in item.get("ingredients", [])],
+        "instructions": item.get("instructions", []),
+        "recipe_tags": item.get("recipe_tags") or [],
+        "servings": item.get("servings"),
+        "total_time": item.get("total_time"),
+        "import_source_url": item.get("import_source_url"),
+        # The copy gets its own photo object, under the caller's prefix.
+        "image_key": photos.copy_for(current_user_id, item.get("image_key")),
+    }
+    table.put_item(Item=new)
+    saved_table.delete_item(Key={"user_id": current_user_id, "recipe_id": recipe_id})
+    return _with_photo(new)
 
 
 @router.delete("/{recipe_id}")

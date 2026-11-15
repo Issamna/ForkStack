@@ -14,7 +14,8 @@ Runs rooted at `src/` — modules import as top-level (`from services import ...
 
 | Prefix | Router (`services/`) | Model (`models/`) | Table env var | Notes |
 |---|---|---|---|---|
-| `/recipes` | `recipe_service.py` | `recipe.py` (`RecipeIn/Out`, `InstructionStep`, `PhotoUploadIn/Out`, `URLIn`, `RecipeTag`) | `RECIPE_TABLE` | CRUD + `/search` + `/{id}/pdf` (base64) + `/parse-url` (URL import) + `POST /photo-upload` (presigned S3 POST) |
+| `/recipes` | `recipe_service.py` | `recipe.py` (`RecipeIn/Out`, `InstructionStep`, `PhotoUploadIn/Out`, `URLIn`, `RecipeTag`) | `RECIPE_TABLE`, `SAVED_RECIPE_TABLE` | CRUD + `/search` + `/{id}/pdf` (base64) + `/parse-url`, `/parse-html`, `/parse-text` (import) + `POST /photo-upload` (presigned S3 POST) + `POST/DELETE /{id}/save` (save another user's public recipe as a pointer) + `POST /{id}/copy` (own copy) |
+| `/public` | `public_service.py` | `recipe.py` (`PublicRecipeSummary/Out`) | `RECIPE_TABLE` | **no sign-in**: `GET /recipes` (all public recipes, cached a minute) and `GET /recipes/{id}`; never returns the owner |
 | `/users` | `user_service.py` | — | — | only `DELETE /me` (cascades app-data deletion). Identity/login/profile are **Clerk**, not here. |
 | `/tags` | `tag_service.py` | `recipe.py::RecipeTag` | `RECIPE_TAG_TABLE` | list/get/create |
 | `/meal-plan` | `meal_plan_service.py` | `meal_plan.py` | `MEAL_PLAN_TABLE` | GET/PUT by `?week=YYYY-MM-DD` |
@@ -30,7 +31,7 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - `utils/pdf.py` — `build_recipe_pdf` (reportlab).
 - `utils/photos.py` — recipe photo storage: `presigned_upload` (POST policy), `owns_key` (validates a client-supplied `image_key`), `view_url` (presigned GET), `delete`. Bucket from `RECIPE_PHOTO_BUCKET`.
 - `utils/ingredients.py` (`canonical_name/unit`, `clean_name`), `utils/quantity.py` (`parse_quantity`, `format_quantity`, `parse_servings`), `utils/categories.py` (`categorize` → grocery aisle) — the shopping-list aggregation stack.
-- `scripts/` — `recipe_tags_backfill.py` and `migrate_share_links.py`: one-off tooling (**not** in the request path). `seed_local.py`: creates the tables and seeds 12 recipes for local dev (localhost endpoints only).
+- `scripts/` — `recipe_tags_backfill.py`, `migrate_per_week.py`, `backfill_amounts.py`, `export_openapi.py`: one-off tooling (**not** in the request path). `seed_local.py`: creates the tables and seeds 12 recipes for local dev (localhost endpoints only).
 - `tests/` — `unit/` (patch `services.<name>.table`), `integration/` (real app), `conftest.py` + `helpers.py` (auth bypass).
 
 ## Frontend (`web/`, React 19 + Vite + TypeScript + Tailwind)
@@ -64,7 +65,7 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - Identity comes from `useAuth().userId` (`lib/auth`); ownership-aware UI compares it to `recipe.owner_id`.
 
 ## Infrastructure (`infrastructure/`, entry `app.py`)
-- `app_stack.py` — **AppStack**: 4 DynamoDB tables (all `PAY_PER_REQUEST` and RETAIN; RecipeTable has the `OwnerIndex` and `ShareTokenIndex` GSIs; no UserTable — identity is Clerk), private photo S3 bucket (RETAIN, `RECIPE_PHOTO_BUCKET`), `PythonFunction` Lambda from `src/` (`api.py::handler`, py3.12, 29s, 512MB), proxy `LambdaRestApi` with stage throttling. `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES` + table env vars + `ALLOWED_ORIGINS` + `GITHUB_FEEDBACK_*` set here; Lambda may read the feedback token from SSM. No Secrets Manager.
+- `app_stack.py` — **AppStack**: DynamoDB tables (all `PAY_PER_REQUEST` and RETAIN: Recipe with the `OwnerIndex` GSI, RecipeTag, MealPlanWeek, ShoppingListWeek, SavedRecipe, plus the old MealPlan/ShoppingList until migration; no UserTable — identity is Clerk), private photo S3 bucket (RETAIN, `RECIPE_PHOTO_BUCKET`), `PythonFunction` Lambda from `src/` (`api.py::handler`, py3.12, 29s, 512MB), proxy `LambdaRestApi` with stage throttling. `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES` + table env vars + `ALLOWED_ORIGINS` + `GITHUB_FEEDBACK_*` set here; Lambda may read the feedback token from SSM. No Secrets Manager.
 - `frontend_stack.py` — **FrontendStack**: S3 + CloudFront, SPA 403/404→index fallback, security-headers policy (CSP Report-Only, allows Clerk), deploys `web/dist-cloudfront`.
 
 ## Other

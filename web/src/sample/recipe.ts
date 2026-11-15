@@ -1,4 +1,4 @@
-import type { SharedRecipe } from "../lib/types";
+import type { PublicRecipe } from "../lib/types";
 
 /**
  * The recipe shown at /sample, linked from the landing page.
@@ -6,7 +6,8 @@ import type { SharedRecipe } from "../lib/types";
  * PLACEHOLDER: a plain recipe written for this page, not taken from any site.
  * The owner means to replace it with one of their own.
  */
-export const sampleRecipe: SharedRecipe = {
+export const sampleRecipe: PublicRecipe = {
+  recipe_id: "sample",
   title: "Red Lentil and Tomato Soup",
   servings: 4,
   total_time: 40,

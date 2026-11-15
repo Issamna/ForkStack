@@ -14,6 +14,7 @@ meal_plan_table = dynamodb.Table(os.environ.get("MEAL_PLAN_TABLE", "MealPlanWeek
 shopping_list_table = dynamodb.Table(
     os.environ.get("SHOPPING_LIST_TABLE", "ShoppingListWeekTable")
 )
+saved_table = dynamodb.Table(os.environ.get("SAVED_RECIPE_TABLE", "SavedRecipeTable"))
 
 router = APIRouter()
 
@@ -38,4 +39,13 @@ def delete_my_data(current_user_id: str = Depends(get_current_user)):
 
     weeks.delete_all(meal_plan_table, current_user_id)
     weeks.delete_all(shopping_list_table, current_user_id)
+
+    saved = query_all(
+        saved_table,
+        KeyConditionExpression=Key("user_id").eq(current_user_id),
+        ProjectionExpression="user_id, recipe_id",
+    )
+    with saved_table.batch_writer() as batch:
+        for row in saved:
+            batch.delete_item(Key={"user_id": row["user_id"], "recipe_id": row["recipe_id"]})
     return {"message": "Account data deleted", "recipes_deleted": len(owned)}
