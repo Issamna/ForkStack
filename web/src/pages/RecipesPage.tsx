@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import LoadError from "../components/LoadError";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
+import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
 import { normalizeName, scaleQuantity } from "../lib/quantity";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
@@ -33,8 +35,9 @@ export default function RecipesPage() {
   const navigate = useNavigate();
   const weekIso = useMemo(currentWeekIso, []);
 
-  const [all, setAll] = useState<Recipe[]>([]);
-  const [loading, setLoading] = useState(true);
+  const recipesLoad = useLoad(() => api.recipes.list(), []);
+  const all = useMemo(() => recipesLoad.data ?? [], [recipesLoad.data]);
+  const loading = recipesLoad.loading;
   const [scope, setScope] = useState<Scope>("mine");
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -48,17 +51,9 @@ export default function RecipesPage() {
   const [planDay, setPlanDay] = useState("");
   const [planMeal, setPlanMeal] = useState("dinner");
   const [planSaving, setPlanSaving] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   const filterRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    api.recipes
-      .list()
-      .then(setAll)
-      .catch(() => setAll([]))
-      .finally(() => setLoading(false));
-  }, []);
 
   useEffect(() => {
     api.mealPlan
@@ -168,6 +163,7 @@ export default function RecipesPage() {
     setPlanningFor(r);
     setPlanDay("");
     setPlanMeal("dinner");
+    setPlanError(null);
   }, []);
 
   const move = useCallback(
@@ -223,6 +219,7 @@ export default function RecipesPage() {
   async function confirmPlan() {
     if (!planningFor) return;
     setPlanSaving(true);
+    setPlanError(null);
     const id =
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
@@ -239,9 +236,17 @@ export default function RecipesPage() {
       servings: planningFor.servings ?? null,
     };
     try {
-      const res = await api.mealPlan.save(weekIso, [...planEntries, entry]);
+      // Read the plan again rather than trust the copy from page load: if that
+      // read had failed, `planEntries` is empty and saving it would erase the week.
+      const current = await api.mealPlan.get(weekIso);
+      const res = await api.mealPlan.save(weekIso, [
+        ...(current.entries || []),
+        entry,
+      ]);
       setPlanEntries(res.entries || []);
       setPlanningFor(null);
+    } catch {
+      setPlanError("We couldn't add this to your plan. Check your connection and try again.");
     } finally {
       setPlanSaving(false);
     }
@@ -327,8 +332,11 @@ export default function RecipesPage() {
             <div className="mt-2.5 flex items-center gap-1.5">
               {(
                 [
-                  ["mine", `Mine ${counts.mine}`],
-                  ["shared", `Shared ${counts.shared}`],
+                  ["mine", recipesLoad.data ? `Mine ${counts.mine}` : "Mine"],
+                  [
+                    "shared",
+                    recipesLoad.data ? `Shared ${counts.shared}` : "Shared",
+                  ],
                   ["discover", "Discover"],
                 ] as [Scope, string][]
               ).map(([key, label]) => (
@@ -360,7 +368,16 @@ export default function RecipesPage() {
               </div>
             )}
 
-            {!loading && !visible.length && (
+            {recipesLoad.error && (
+              <div className="px-4 py-10">
+                <LoadError
+                  message="We couldn't load your recipes. Check your connection and try again."
+                  onRetry={recipesLoad.retry}
+                />
+              </div>
+            )}
+
+            {!loading && !recipesLoad.error && !visible.length && (
               <div className="px-4 py-10 text-center">
                 <img
                   src={`${base}assets/logo.png`}
@@ -527,6 +544,12 @@ export default function RecipesPage() {
                 </option>
               ))}
             </select>
+
+            {planError && (
+              <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">
+                {planError}
+              </p>
+            )}
 
             <div className="mt-5 flex justify-end gap-2">
               <button

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import LoadError from "../components/LoadError";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
+import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
 import { normalizeName, scaleQuantity } from "../lib/quantity";
-import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
+import type { MealEntry, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip } from "../lib/week";
 
 export default function RecipeDetailPage() {
@@ -13,7 +15,8 @@ export default function RecipeDetailPage() {
   const { userId } = useAuth();
   const weekIso = useMemo(currentWeekIso, []);
 
-  const [recipe, setRecipe] = useState<Recipe>();
+  const recipeLoad = useLoad(() => api.recipes.get(id ?? ""), [id]);
+  const recipe = recipeLoad.data;
   const [showConfirm, setShowConfirm] = useState(false);
   const [adding, setAdding] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -26,17 +29,12 @@ export default function RecipeDetailPage() {
   const [listItems, setListItems] = useState<ShoppingItem[]>([]);
   const [addingRest, setAddingRest] = useState(false);
 
-  useEffect(() => {
-    if (!id) return;
-    setRecipe(undefined);
-    api.recipes
-      .get(id)
-      .then((r) => {
-        setRecipe(r);
-        setServings(r.servings ?? null);
-      })
-      .catch(() => setRecipe(undefined));
-  }, [id]);
+  // Start the stepper at the recipe's own servings as soon as it loads.
+  const [seeded, setSeeded] = useState(recipe);
+  if (recipe !== seeded) {
+    setSeeded(recipe);
+    if (recipe) setServings(recipe.servings ?? null);
+  }
 
   useEffect(() => {
     api.mealPlan
@@ -73,7 +71,20 @@ export default function RecipeDetailPage() {
     return (
       <div className="mx-auto max-w-6xl px-4 py-8">
         <div className="card-surface p-10 text-center">
-          <p className="meta">Loading recipe…</p>
+          {recipeLoad.error ? (
+            <LoadError
+              message="We couldn't load this recipe. Check your connection and try again."
+              error={recipeLoad.error}
+              onRetry={recipeLoad.retry}
+              notFound={{
+                message: "We couldn't find that recipe.",
+                to: "/recipes",
+                linkText: "Back to recipes",
+              }}
+            />
+          ) : (
+            <p className="meta">Loading recipe…</p>
+          )}
         </div>
       </div>
     );

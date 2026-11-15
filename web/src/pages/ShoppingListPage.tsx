@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import LoadError from "../components/LoadError";
+import UnsavedBanner from "../components/UnsavedBanner";
 import { api } from "../lib/api";
 import { CATEGORY_ORDER, categoryLabel } from "../lib/categories";
 import { recipeImage } from "../lib/imageHelper";
 import type { MealEntry, ShoppingItem } from "../lib/types";
 import { getListView } from "../lib/preferences";
+import { useLoad } from "../lib/useLoad";
+import { useSaver } from "../lib/useSaver";
 import { ALL_DAYS, currentWeekIso, fmtDay } from "../lib/week";
 
 type View = "aisle" | "recipe";
@@ -23,28 +27,26 @@ export default function ShoppingListPage() {
 
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [entries, setEntries] = useState<MealEntry[]>([]);
-  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [newItem, setNewItem] = useState("");
   const [view, setView] = useState<View>(getListView);
   const [hideChecked, setHideChecked] = useState(false);
 
-  const generate = useCallback(() => {
-    setGenerating(true);
-    api.shoppingList
-      .generate(week)
-      .then((res) => setItems(res.items || []))
-      .catch(() => {})
-      .finally(() => {
-        setGenerating(false);
-        setLoading(false);
-      });
-  }, [week]);
+  // Generate fresh from the current plan on open (checks are preserved).
+  const list = useLoad(() => api.shoppingList.generate(week), [week]);
+  const loading = list.loading;
+  // Adding or ticking saves the whole list, so it must not run before the list
+  // has loaded: `items` would be empty and the save would erase the real one.
+  const listReady = !!list.data;
 
-  useEffect(() => {
-    // Generate fresh from the current plan on open (checks are preserved).
-    generate();
-  }, [generate]);
+  // Copy a finished load into editable state during render, so there is no
+  // frame showing the previous week's list under the new week's heading.
+  const [seeded, setSeeded] = useState(list.data);
+  if (list.data !== seeded) {
+    setSeeded(list.data);
+    if (list.data) setItems(list.data.items || []);
+  }
 
   useEffect(() => {
     api.mealPlan
@@ -53,25 +55,48 @@ export default function ShoppingListPage() {
       .catch(() => setEntries([]));
   }, [week]);
 
-  // Saves are fire-and-forget, so a fast second tap can have its PUT answered
-  // before the first one's. Only the newest response may overwrite local state
-  // -- otherwise a stale echo silently reverts the tap the user just made.
-  const saveSeq = useRef(0);
+  const weekRef = useRef(week);
+  weekRef.current = week;
 
-  // The server assigns categories, so sync back its version of the list.
+  // Saves are fire-and-forget, so a fast second tap can have its PUT answered
+  // before the first one's. The saver lets only the newest response overwrite
+  // local state -- otherwise a stale echo silently reverts the tap the user just
+  // made -- and keeps any save that failed, counted as unsaved, until it lands.
+  const saver = useSaver(
+    (w: string, next: ShoppingItem[]) => api.shoppingList.save(w, next),
+    // The server assigns categories, so sync back its version of the list.
+    (w, res) => {
+      if (w === weekRef.current && res.items) setItems(res.items);
+    },
+  );
   const save = useCallback(
     (next: ShoppingItem[]) => {
       setItems(next);
-      const seq = ++saveSeq.current;
-      api.shoppingList
-        .save(week, next)
-        .then((res) => {
-          if (seq === saveSeq.current && res.items) setItems(res.items);
-        })
-        .catch(() => {});
+      saver.save(week, next);
     },
-    [week],
+    [week, saver.save],
   );
+
+  async function regenerate() {
+    if (generating) return;
+    setRefreshFailed(false);
+    setGenerating(true);
+    try {
+      // Regenerating builds from what the server holds. If it is missing
+      // changes, send them first and stop if that fails: otherwise the older
+      // list on screen would be sent again later and replace the new one.
+      if (saver.unsaved > 0 && !(await saver.retry())) return;
+      const before = saver.version();
+      const res = await api.shoppingList.generate(week);
+      // The user changed the list while this ran; their version is newer.
+      if (saver.version() !== before) return;
+      setItems(res.items || []);
+    } catch {
+      setRefreshFailed(true);
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   // Addressed by index, not object identity: every save swaps in fresh objects
   // from the server, so an `i === item` comparison matches nothing once a
@@ -94,7 +119,7 @@ export default function ShoppingListPage() {
   function addItem(e: React.FormEvent) {
     e.preventDefault();
     const text = newItem.trim();
-    if (!text) return;
+    if (!text || !listReady) return;
     const m = text.match(/^(\d+(?:[.\/]\d+)?)\s+(.+)$/);
     const next = [
       ...items,
@@ -213,8 +238,8 @@ export default function ShoppingListPage() {
             Hide checked
           </button>
           <button
-            onClick={generate}
-            disabled={generating}
+            onClick={() => void regenerate()}
+            disabled={generating || loading}
             className="pill-outline ml-1"
           >
             {generating ? "Refreshing…" : "↻ Regenerate"}
@@ -225,12 +250,32 @@ export default function ShoppingListPage() {
         </div>
       </div>
 
+      <UnsavedBanner
+        count={saver.unsaved}
+        retrying={saver.retrying}
+        onRetry={() => void saver.retry()}
+      />
+      {refreshFailed && (
+        <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">
+          We couldn't refresh your list. Check your connection and try again.
+        </p>
+      )}
+
       <div className="mt-4 flex flex-col gap-4 xl:flex-row">
         {/* List card */}
         <section className="card-surface min-w-0 flex-1 p-4 sm:p-[18px]">
           {loading && <p className="meta py-8 text-center">Building your list…</p>}
 
-          {!loading && !rows.length && (
+          {list.error && (
+            <div className="py-10">
+              <LoadError
+                message="We couldn't load your shopping list. Check your connection and try again."
+                onRetry={list.retry}
+              />
+            </div>
+          )}
+
+          {!loading && !list.error && !rows.length && (
             <div className="mx-auto max-w-sm py-10 text-center">
               <div className="mb-3 text-4xl">🛒</div>
               <p className="mb-1 font-serif text-[17px] font-semibold text-primary">
@@ -246,7 +291,7 @@ export default function ShoppingListPage() {
             </div>
           )}
 
-          {!loading && rows.length > 0 && (
+          {!loading && !list.error && rows.length > 0 && (
             <div className="gap-x-[26px] sm:columns-2">
               {groups.map((group) => (
                 <div key={group.label} className="mb-5 break-inside-avoid">
@@ -412,7 +457,7 @@ export default function ShoppingListPage() {
               <button
                 type="submit"
                 className="pill-primary w-full"
-                disabled={!newItem.trim()}
+                disabled={!newItem.trim() || !listReady}
               >
                 Add to list
               </button>
@@ -436,7 +481,7 @@ export default function ShoppingListPage() {
         />
         <button
           type="submit"
-          disabled={!newItem.trim()}
+          disabled={!newItem.trim() || !listReady}
           aria-label="Add to list"
           className="h-11 w-11 flex-shrink-0 rounded-full bg-terracotta text-2xl leading-none text-white disabled:opacity-50"
         >

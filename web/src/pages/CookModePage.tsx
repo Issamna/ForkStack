@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import LoadError from "../components/LoadError";
 import { api } from "../lib/api";
+import { useLoad } from "../lib/useLoad";
 import { suggestIngredientsForStep } from "../lib/steps";
 import { formatClock, formatDuration, parseDuration } from "../lib/duration";
 import { useTimers } from "../lib/useTimers";
-import type { Recipe } from "../lib/types";
 
 /**
  * Step-by-step cooking view. Full-bleed dark panel, one step at a time, sized
@@ -12,13 +13,9 @@ import type { Recipe } from "../lib/types";
  */
 export default function CookModePage() {
   const { id } = useParams();
-  const [recipe, setRecipe] = useState<Recipe>();
+  const recipeLoad = useLoad(() => api.recipes.get(id ?? ""), [id]);
+  const recipe = recipeLoad.data;
   const [step, setStep] = useState(0);
-
-  useEffect(() => {
-    if (!id) return;
-    api.recipes.get(id).then(setRecipe).catch(() => setRecipe(undefined));
-  }, [id]);
 
   // Don't let the screen sleep mid-recipe. Not supported everywhere, and the
   // lock is dropped by the browser on tab switch, so re-acquire on visibility.
@@ -68,8 +65,22 @@ export default function CookModePage() {
 
   if (!recipe) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-primary">
-        <p className="text-[14px] text-accent">Loading recipe…</p>
+      <div className="flex min-h-screen items-center justify-center bg-primary px-6">
+        {recipeLoad.error ? (
+          <LoadError
+            dark
+            message="We couldn't load this recipe. Check your connection and try again."
+            error={recipeLoad.error}
+            onRetry={recipeLoad.retry}
+            notFound={{
+              message: "We couldn't find that recipe.",
+              to: "/recipes",
+              linkText: "Back to recipes",
+            }}
+          />
+        ) : (
+          <p className="text-[14px] text-accent">Loading recipe…</p>
+        )}
       </div>
     );
   }

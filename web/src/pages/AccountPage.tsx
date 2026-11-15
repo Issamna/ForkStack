@@ -45,6 +45,7 @@ export default function AccountPage() {
   const [fbError, setFbError] = useState<string | null>(null);
 
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -65,6 +66,7 @@ export default function AccountPage() {
   /** Client-side export: the API has no export endpoint, so build it here. */
   async function exportRecipes() {
     setExporting(true);
+    setExportError(null);
     try {
       const recipes = await api.recipes.list();
       const mine = recipes.filter((r) => r.owner_id === user?.id);
@@ -79,6 +81,10 @@ export default function AccountPage() {
       a.download = `forkstack-recipes-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch {
+      setExportError(
+        "We couldn't export your recipes. Check your connection and try again.",
+      );
     } finally {
       setExporting(false);
     }
@@ -388,6 +394,11 @@ export default function AccountPage() {
               >
                 {exporting ? "Preparing…" : "Export recipes"}
               </button>
+              {exportError && (
+                <p role="alert" className="mt-2 text-[13px] font-semibold text-danger">
+                  {exportError}
+                </p>
+              )}
             </section>
 
             <section className="rounded-card border border-danger-line bg-danger-bg p-4 sm:p-[18px]">

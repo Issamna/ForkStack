@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import LoadError from "../components/LoadError";
 import { api, ApiError } from "../lib/api";
+import { useLoad } from "../lib/useLoad";
 import { imageForTags } from "../lib/imageHelper";
 import { ACCEPTED_TYPES, uploadRecipePhoto } from "../lib/photoUpload";
 import { getDefaultPublic, getDefaultServings } from "../lib/preferences";
@@ -132,25 +134,31 @@ export default function RecipeFormPage() {
     if (searchParams.get("import") === "1") urlRef.current?.focus();
   }, [searchParams]);
 
+  // The form is not shown until the recipe has loaded (see below): saving an
+  // empty form over a recipe that failed to load would erase it.
+  const recipeLoad = useLoad(
+    () => (id ? api.recipes.get(id) : Promise.resolve(undefined)),
+    [id],
+  );
+
   useEffect(() => {
-    if (!editing || !id) return;
-    api.recipes.get(id).then((r) => {
-      setTitle(r.title);
-      setIngredients(r.ingredients.length ? r.ingredients : [emptyIngredient()]);
-      setInstructions(
-        seedDurations(
-          r.instructions.length ? r.instructions : [{ step_number: 1, text: "" }],
-        ),
-      );
-      setIsShareable(r.is_shareable);
-      setServings(r.servings ?? "");
-      setTotalTime(r.total_time ?? "");
-      setRecipeUrl(r.import_source_url ?? "");
-      setRecipeTags(r.recipe_tags ?? []);
-      setImageKey(r.image_key ?? null);
-      setImagePreview(r.image_url ?? null);
-    });
-  }, [editing, id]);
+    const r = recipeLoad.data;
+    if (!r) return;
+    setTitle(r.title);
+    setIngredients(r.ingredients.length ? r.ingredients : [emptyIngredient()]);
+    setInstructions(
+      seedDurations(
+        r.instructions.length ? r.instructions : [{ step_number: 1, text: "" }],
+      ),
+    );
+    setIsShareable(r.is_shareable);
+    setServings(r.servings ?? "");
+    setTotalTime(r.total_time ?? "");
+    setRecipeUrl(r.import_source_url ?? "");
+    setRecipeTags(r.recipe_tags ?? []);
+    setImageKey(r.image_key ?? null);
+    setImagePreview(r.image_url ?? null);
+  }, [recipeLoad.data]);
 
   function updateIngredient(i: number, patch: Partial<Ingredient>) {
     setIngredients((list) =>
@@ -341,6 +349,29 @@ export default function RecipeFormPage() {
       text: totalTime !== "" ? `${totalTime} min` : "No time set (optional)",
     },
   ];
+
+  if (editing && !recipeLoad.data) {
+    return (
+      <div className="px-4 pb-10 pt-4 sm:px-[22px]">
+        <div className="card-surface p-10 text-center">
+          {recipeLoad.error ? (
+            <LoadError
+              message="We couldn't load this recipe. Check your connection and try again."
+              error={recipeLoad.error}
+              onRetry={recipeLoad.retry}
+              notFound={{
+                message: "We couldn't find that recipe.",
+                to: "/recipes",
+                linkText: "Back to recipes",
+              }}
+            />
+          ) : (
+            <p className="meta">Loading recipe…</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 pb-10 pt-4 sm:px-[22px]">

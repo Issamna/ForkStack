@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import LoadError from "../components/LoadError";
+import UnsavedBanner from "../components/UnsavedBanner";
 import { api } from "../lib/api";
+import { useLoad } from "../lib/useLoad";
+import { useSaver } from "../lib/useSaver";
 import { recipeImage } from "../lib/imageHelper";
 import { CATEGORY_ORDER, categoryLabel } from "../lib/categories";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
@@ -22,9 +26,7 @@ export default function MealPlanPage() {
     weekStartOf(new Date(), readWeekStartPref()),
   );
   const [entries, setEntries] = useState<MealEntry[]>([]);
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [listItems, setListItems] = useState<ShoppingItem[]>([]);
-  const [loading, setLoading] = useState(true);
   // Which day the phone layout shows; desktop shows all seven at once.
   const [mobileDay, setMobileDay] = useState(0);
 
@@ -47,29 +49,39 @@ export default function MealPlanPage() {
     [weekStartDow],
   );
 
-  useEffect(() => {
-    api.recipes.list().then(setRecipes).catch(() => setRecipes([]));
-  }, []);
+  const recipesLoad = useLoad(() => api.recipes.list(), []);
+  const recipes = useMemo(() => recipesLoad.data ?? [], [recipesLoad.data]);
 
-  useEffect(() => {
-    setLoading(true);
-    api.mealPlan
-      .get(weekIso)
-      .then((res) => setEntries(res.entries || []))
-      .catch(() => setEntries([]))
-      .finally(() => setLoading(false));
-    api.shoppingList
-      .get(weekIso)
-      .then((res) => setListItems(res.items || []))
-      .catch(() => setListItems([]));
-  }, [weekIso]);
+  // The plan and the list it feeds load together: a plan shown without its
+  // list would read as "nothing to buy".
+  const planLoad = useLoad(
+    () =>
+      Promise.all([api.mealPlan.get(weekIso), api.shoppingList.get(weekIso)]),
+    [weekIso],
+  );
+  const loading = planLoad.loading;
 
+  // Copy a finished load into editable state during render, so there is no
+  // frame showing the previous week's meals under the new week's heading.
+  const [seeded, setSeeded] = useState(planLoad.data);
+  if (planLoad.data !== seeded) {
+    setSeeded(planLoad.data);
+    if (planLoad.data) {
+      setEntries(planLoad.data[0].entries || []);
+      setListItems(planLoad.data[1].items || []);
+    }
+  }
+
+  // A failed save leaves the change on screen and counted as unsaved.
+  const saver = useSaver((week: string, next: MealEntry[]) =>
+    api.mealPlan.save(week, next),
+  );
   const save = useCallback(
     (next: MealEntry[]) => {
       setEntries(next);
-      api.mealPlan.save(weekIso, next).catch(() => {});
+      saver.save(weekIso, next);
     },
-    [weekIso],
+    [weekIso, saver.save],
   );
 
   function setWeekStartPref(dow: number) {
@@ -131,8 +143,12 @@ export default function MealPlanPage() {
     setSelectedRecipe(r);
     setNewServings(r.servings ?? "");
   }
+  // Adding saves the whole week, so it must not run on a plan that has not
+  // loaded: `entries` would be empty or last week's, and it would replace them.
+  const planReady = !!planLoad.data;
   const canAdd =
-    addMode === "recipe" ? !!selectedRecipe : quickLabel.trim().length > 0;
+    planReady &&
+    (addMode === "recipe" ? !!selectedRecipe : quickLabel.trim().length > 0);
 
   function newId(): string {
     return typeof crypto !== "undefined" && crypto.randomUUID
@@ -367,13 +383,28 @@ export default function MealPlanPage() {
         </div>
       </div>
 
+      <UnsavedBanner
+        count={saver.unsaved}
+        retrying={saver.retrying}
+        onRetry={() => void saver.retry()}
+      />
+
       {loading && (
         <div className="card-surface mt-4 p-10 text-center">
           <p className="meta">Loading your plan…</p>
         </div>
       )}
 
-      {!loading && (
+      {planLoad.error && (
+        <div className="card-surface mt-4 p-10">
+          <LoadError
+            message="We couldn't load your meal plan. Check your connection and try again."
+            onRetry={planLoad.retry}
+          />
+        </div>
+      )}
+
+      {!loading && !planLoad.error && (
         <div className="mt-4 flex flex-col gap-4 xl:flex-row">
           <div className="min-w-0 flex-1">
             {/* Anytime lane */}
@@ -523,7 +554,18 @@ export default function MealPlanPage() {
                     </button>
                   </li>
                 ))}
-                {!railSuggestions.length && (
+                {recipesLoad.error && (
+                  <li className="meta px-1.5">
+                    We couldn't load your recipes.{" "}
+                    <button
+                      onClick={recipesLoad.retry}
+                      className="font-semibold text-terracotta underline"
+                    >
+                      Try again
+                    </button>
+                  </li>
+                )}
+                {!recipesLoad.error && !railSuggestions.length && (
                   <li className="meta px-1.5">
                     {railSearch
                       ? "No matches."
@@ -620,7 +662,18 @@ export default function MealPlanPage() {
                           </button>
                         </li>
                       ))}
-                    {!recipes.length && (
+                    {recipesLoad.error && (
+                      <li className="meta px-2 py-3 text-center">
+                        We couldn't load your recipes.{" "}
+                        <button
+                          onClick={recipesLoad.retry}
+                          className="font-semibold text-terracotta underline"
+                        >
+                          Try again
+                        </button>
+                      </li>
+                    )}
+                    {!recipesLoad.error && !recipes.length && (
                       <li className="meta px-2 py-3 text-center">
                         No recipes found.
                       </li>
@@ -705,6 +758,12 @@ export default function MealPlanPage() {
                 Eating out (kept off the shopping list)
               </label>
             </div>
+
+            {planLoad.error && (
+              <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">
+                This week's plan did not load, so nothing can be added yet.
+              </p>
+            )}
 
             <div className="mt-4 flex justify-end gap-2">
               <button onClick={() => setShowAdd(false)} className="pill-outline">
