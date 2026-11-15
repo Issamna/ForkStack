@@ -71,7 +71,7 @@ export default function LandingPage() {
             body="Paste a link and ForkStack pulls out the ingredients and the steps. Or type it in yourself. Add your own photo, or let us pick one."
           >
             <div className="flex h-9 items-center rounded-pill border border-field bg-card px-3 text-[12px] text-placeholder">
-              bbcgoodfood.com/recipes/…
+              ourkitchentable.example/recipes/…
             </div>
             <div className="mt-2.5 flex items-center gap-2.5">
               <span className="rounded-pill bg-accent px-3 py-1 text-[12px] font-semibold text-primary">
