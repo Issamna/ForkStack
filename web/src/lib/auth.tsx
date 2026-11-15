@@ -9,7 +9,7 @@
  * env, so a production build has the real Clerk implementation compiled in and
  * the mock cannot be switched on at runtime.
  */
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import {
   ClerkProvider,
   SignIn as ClerkSignIn,
@@ -49,12 +49,57 @@ function MockProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function useMockAuth(): AuthState {
-  return { isLoaded: true, isSignedIn: true, userId: MOCK_USER_ID };
+/**
+ * Tests view public pages signed out by setting this key in localStorage
+ * before the app loads. Read once: a mock sign-in clears it and reloads.
+ */
+export const MOCK_SIGNED_OUT_KEY = "forkstack.mockSignedOut";
+
+function readMockSignedOut(): boolean {
+  try {
+    return localStorage.getItem(MOCK_SIGNED_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
-function MockPassthrough({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
+const MOCK_SIGNED_OUT = IS_MOCK_AUTH && readMockSignedOut();
+
+function useMockAuth(): AuthState {
+  return MOCK_SIGNED_OUT
+    ? { isLoaded: true, isSignedIn: false, userId: null }
+    : { isLoaded: true, isSignedIn: true, userId: MOCK_USER_ID };
+}
+
+/**
+ * Stands in for Clerk's sign-in and sign-up buttons. Signed in, it renders
+ * its child unchanged. Signed out, clicking the child signs in and goes to
+ * the button's redirect URL (or reloads), as Clerk's modal would.
+ */
+function MockSignInButton({
+  children,
+  forceRedirectUrl,
+  fallbackRedirectUrl,
+}: {
+  children?: ReactNode;
+  mode?: string;
+  forceRedirectUrl?: string;
+  fallbackRedirectUrl?: string;
+}) {
+  if (!MOCK_SIGNED_OUT || !isValidElement(children)) return <>{children}</>;
+  const child = children as ReactElement<{ onClick?: () => void }>;
+  return cloneElement(child, {
+    onClick: () => {
+      try {
+        localStorage.removeItem(MOCK_SIGNED_OUT_KEY);
+      } catch {
+        // Nothing to clear.
+      }
+      const to = forceRedirectUrl ?? fallbackRedirectUrl;
+      if (to) window.location.assign(to);
+      else window.location.reload();
+    },
+  });
 }
 
 function MockUserButton() {
@@ -111,7 +156,8 @@ export const useAuth: () => AuthState = IS_MOCK_AUTH
 export function useCurrentUser() {
   // Hooks can't be called conditionally, so both run and one result is chosen.
   const clerk = IS_MOCK_AUTH ? null : useClerkUser();
-  return IS_MOCK_AUTH ? { user: MOCK_USER } : { user: clerk?.user ?? null };
+  if (IS_MOCK_AUTH) return { user: MOCK_SIGNED_OUT ? null : MOCK_USER };
+  return { user: clerk?.user ?? null };
 }
 
 export function useSignOut(): () => Promise<void> | void {
@@ -120,8 +166,8 @@ export function useSignOut(): () => Promise<void> | void {
   return () => clerk!.signOut();
 }
 
-export const SignInButton = IS_MOCK_AUTH ? MockPassthrough : ClerkSignInButton;
-export const SignUpButton = IS_MOCK_AUTH ? MockPassthrough : ClerkSignUpButton;
+export const SignInButton = IS_MOCK_AUTH ? MockSignInButton : ClerkSignInButton;
+export const SignUpButton = IS_MOCK_AUTH ? MockSignInButton : ClerkSignUpButton;
 export const UserButton = IS_MOCK_AUTH ? MockUserButton : ClerkUserButton;
 export const UserProfile = IS_MOCK_AUTH ? MockUserProfile : ClerkUserProfile;
 export const SignIn = IS_MOCK_AUTH ? MockUserProfile : ClerkSignIn;
@@ -129,7 +175,7 @@ export const SignUp = IS_MOCK_AUTH ? MockUserProfile : ClerkSignUp;
 
 /** Bearer token for API calls; the mock sends a value the local API accepts. */
 export async function getAuthToken(): Promise<string | null> {
-  if (IS_MOCK_AUTH) return `mock:${MOCK_USER_ID}`;
+  if (IS_MOCK_AUTH) return MOCK_SIGNED_OUT ? null : `mock:${MOCK_USER_ID}`;
   const clerk = (window as unknown as { Clerk?: any }).Clerk;
   return clerk?.session ? await clerk.session.getToken() : null;
 }
