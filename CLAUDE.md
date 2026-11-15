@@ -52,7 +52,7 @@ The script sets every table env var explicitly because the service defaults disa
 cdk ls             # AppStack, FrontendStack
 cdk synth
 cdk deploy AppStack
-cdk diff
+cdk diff                                        # all cdk commands need -c alarm_email=... or ALARM_EMAIL set
 ```
 
 ## Architecture
@@ -77,7 +77,7 @@ Recipes may carry a user-uploaded photo. DynamoDB stores only `image_key` (the S
 
 ## CDK stacks
 
-- **AppStack** — DynamoDB tables (Recipe, RecipeTag, Ingredient, MealPlan, ShoppingList — no UserTable; identity is in Clerk), a private S3 bucket for recipe photos, the `PythonFunction` Lambda built from `src/` (index `api.py`, handler `handler`, Python 3.12), and a proxy `LambdaRestApi` with stage throttling. Every table and the photo bucket are `RETAIN` (explicit in code; CDK also defaults tables to it). Table env vars, `RECIPE_PHOTO_BUCKET`, `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES`, and `ALLOWED_ORIGINS` (CORS) are set here. No Secrets Manager (JWKS verification needs no secret).
+- **AppStack** — needs the alarm address at synth: `-c alarm_email=...` or `ALARM_EMAIL` (a repo variable in `deploy.yml`). DynamoDB tables (Recipe, RecipeTag, Ingredient, MealPlan, ShoppingList — no UserTable; identity is in Clerk), a private S3 bucket for recipe photos, the `PythonFunction` Lambda built from `src/` (index `api.py`, handler `handler`, Python 3.12), and a proxy `LambdaRestApi` with stage throttling. Every table and the photo bucket are `RETAIN` (explicit in code; CDK also defaults tables to it). Table env vars, `RECIPE_PHOTO_BUCKET`, `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES`, and `ALLOWED_ORIGINS` (CORS) are set here. No Secrets Manager (JWKS verification needs no secret).
 - **Every table must be `PAY_PER_REQUEST`.** CDK's default is PROVISIONED 5 RCU + 5 WCU *per table*, which bills 24/7 whether or not anything reads or writes. Five tables at that default sit exactly on the always-free 25+25 ceiling, so adding a sixth silently starts charging for the whole account (this cost ~$5.80 in July 2026). On-demand costs nothing at idle.
 - **FrontendStack** — S3 + CloudFront hosting mirror, deployed from `web/dist-cloudfront` (Vite base `/`), with 403/404 → `/index.html` SPA fallback and a security-headers policy (CSP is Report-Only, allows Clerk's Frontend API).
 

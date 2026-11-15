@@ -1,9 +1,11 @@
 import logging
 import os
 import sys
+import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from mangum import Mangum
 
 from services import (
@@ -38,6 +40,30 @@ app.include_router(
     shopping_list_service.router, prefix="/shopping-list", tags=["shopping-list"]
 )
 app.include_router(feedback_service.router, prefix="/feedback", tags=["feedback"])
+
+
+def _request_id(request: Request) -> str:
+    """API Gateway's request id when running under Mangum, else a fresh one."""
+    event = request.scope.get("aws.event") or {}
+    return (event.get("requestContext") or {}).get("requestId") or str(uuid.uuid4())
+
+
+@app.exception_handler(Exception)
+async def log_unhandled(request: Request, exc: Exception):
+    # Without this, an unhandled error becomes a bare 500 with nothing in the
+    # logs to find it by. The id is returned so a user report can be matched
+    # to the log line; the error itself is never sent to the client.
+    request_id = _request_id(request)
+    logger.exception(
+        "unhandled error request_id=%s method=%s path=%s",
+        request_id,
+        request.method,
+        request.url.path,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong on our side.", "request_id": request_id},
+    )
 
 
 # Comma-separated list of allowed origins; defaults to the Angular dev server.

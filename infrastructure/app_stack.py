@@ -16,6 +16,7 @@ from aws_cdk import (
 )
 from constructs import Construct
 from pathlib import Path
+import os
 
 
 class AppStack(Stack):
@@ -174,18 +175,57 @@ class AppStack(Stack):
         shopping_list_table.grant_read_write_data(lambda_fn)
 
         # With a handful of users and no monitoring, the way you learn the API
-        # is broken is by trying to use it. One alarm closes that gap.
+        # is broken is by trying to use it. These alarms close that gap.
+        # The address comes from configuration, not code: `cdk deploy -c
+        # alarm_email=...` or the ALARM_EMAIL env var (a repo variable in
+        # deploy.yml). It is required, because deploying without it would
+        # silently drop the existing subscription.
+        alarm_email = self.node.try_get_context("alarm_email") or os.environ.get(
+            "ALARM_EMAIL"
+        )
+        if not alarm_email:
+            raise ValueError(
+                "Set the alarm address: cdk ... -c alarm_email=you@example.com, "
+                "or export ALARM_EMAIL."
+            )
         alarm_topic = sns.Topic(self, "AlarmTopic", display_name="ForkStack alarms")
-        alarm_topic.add_subscription(subs.EmailSubscription("issam.n.a@gmail.com"))
+        alarm_topic.add_subscription(subs.EmailSubscription(alarm_email))
+        alarm_action = cw_actions.SnsAction(alarm_topic)
 
-        lambda_fn.metric_errors(period=Duration.minutes(5)).create_alarm(
-            self,
+        def alarm(id_: str, metric: cloudwatch.IMetric, description: str, threshold: float):
+            metric.create_alarm(
+                self,
+                id_,
+                alarm_description=description,
+                threshold=threshold,
+                evaluation_periods=1,
+                comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+                treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+            ).add_alarm_action(alarm_action)
+
+        five_min = Duration.minutes(5)
+        # Lambda errors are crashes and timeouts. An exception inside a route
+        # is caught by FastAPI and returned as a 500, so it shows up in the
+        # API Gateway 5XX alarm below instead.
+        alarm(
             "ApiErrorAlarm",
-            alarm_description="ForkStack API returned unhandled errors",
-            threshold=1,
-            evaluation_periods=1,
-            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
-        ).add_alarm_action(cw_actions.SnsAction(alarm_topic))
+            lambda_fn.metric_errors(period=five_min),
+            "ForkStack Lambda crashed or timed out",
+            1,
+        )
+        alarm(
+            "LambdaThrottleAlarm",
+            lambda_fn.metric_throttles(period=five_min),
+            "ForkStack Lambda was throttled (account concurrency limit)",
+            1,
+        )
+        # The timeout is 29s; slow runs near it are imports about to fail.
+        alarm(
+            "LambdaSlowAlarm",
+            lambda_fn.metric_duration(period=five_min, statistic="Maximum"),
+            "A ForkStack request ran for over 25 seconds",
+            25_000,
+        )
 
         apigw = apigateway.LambdaRestApi(
             self,
@@ -201,4 +241,21 @@ class AppStack(Stack):
                 throttling_rate_limit=25,
                 throttling_burst_limit=50,
             ),
+        )
+
+        # Any 500 the app returns, including errors FastAPI caught and logged.
+        alarm(
+            "Api5xxAlarm",
+            apigw.metric_server_error(period=five_min),
+            "ForkStack API returned 5XX responses",
+            1,
+        )
+        # REST APIs publish no separate 429 metric: stage throttling counts
+        # under 4XXError, mixed in with ordinary 401/404s. A sustained burst
+        # well beyond normal use is the signal to look for throttling.
+        alarm(
+            "Api4xxBurstAlarm",
+            apigw.metric_client_error(period=five_min),
+            "ForkStack API returned over 200 4XX responses in 5 minutes (possible throttling or abuse)",
+            200,
         )

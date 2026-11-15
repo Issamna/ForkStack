@@ -68,7 +68,10 @@ jobs:
           aws-region: us-east-1
 
       # PythonFunction bundles the Lambda in Docker, which the runner provides.
+      # ALARM_EMAIL is required: AppStack refuses to synth without it.
       - name: Deploy
+        env:
+          ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
         run: npx cdk deploy AppStack --require-approval never
 
   frontend:
