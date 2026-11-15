@@ -9,7 +9,7 @@ import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
 import { matchRecipe } from "../lib/recipeSearch";
-import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
+import { normalizeName, scaledIngredientQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip, mealLabel } from "../lib/week";
 
@@ -672,7 +672,7 @@ function PreviewPane({
             {recipe.ingredients.map((ing, i) => (
               <li key={i} className="text-[13px] text-textgray">
                 <span className="font-semibold text-primary">
-                  {scaleQuantity(ing.quantity, factor)} {ing.measurement_type}
+                  {scaledIngredientQuantity(ing, factor)} {ing.measurement_type}
                 </span>{" "}
                 {ing.name}
               </li>

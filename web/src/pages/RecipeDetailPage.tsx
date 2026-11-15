@@ -13,7 +13,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { isNetworkError, readRecipe, storeRecipe } from "../lib/offlineCopy";
 import { useLoad } from "../lib/useLoad";
-import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
+import { normalizeName, scaledIngredientQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip } from "../lib/week";
 
@@ -217,7 +217,7 @@ export default function RecipeDetailPage() {
     const additions: ShoppingItem[] = missing.map((i) => ({
       name: i.name,
       unit: i.measurement_type || "",
-      quantity: scaleQuantity(i.quantity, factor),
+      quantity: scaledIngredientQuantity(i, factor),
       sources: [recipe.title],
       checked: false,
       custom: true,

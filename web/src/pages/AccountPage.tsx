@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { UserProfile, useCurrentUser, useSignOut } from "../lib/auth";
+import { clearOfflineCopies } from "../lib/offlineCopy";
 import { useNavigate } from "react-router-dom";
 import BookmarkletLink from "../components/BookmarkletLink";
 import RecipeImportSection from "../components/RecipeImportSection";
@@ -117,6 +118,7 @@ export default function AccountPage() {
     setDeleting(true);
     try {
       await api.users.deleteMyData();
+      clearOfflineCopies();
       await signOut();
       navigate("/");
     } catch {
@@ -173,6 +175,7 @@ export default function AccountPage() {
 
         <button
           onClick={async () => {
+            clearOfflineCopies();
             await signOut();
             navigate("/");
           }}
