@@ -29,10 +29,10 @@ export default {
         },
         field: "#E2DACB", // input / control borders
         muted: {
-          DEFAULT: "#9A9385", // secondary text
-          2: "#B3A897", // section eyebrows, tertiary text
+          DEFAULT: "#6B665C", // secondary text (4.5:1+ on paper, card and tint)
+          2: "#716A5F", // section eyebrows, tertiary text (4.5:1+ on paper, card and tint)
         },
-        placeholder: "#A9A296",
+        placeholder: "#706B63", // 4.5:1+ on card
         check: "#D9CFBE", // unchecked checkbox border
         danger: {
           DEFAULT: "#A8422A",
