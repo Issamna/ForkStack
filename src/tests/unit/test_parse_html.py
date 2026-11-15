@@ -146,3 +146,45 @@ class TestParseHtmlRoute:
     def test_requires_sign_in(self):
         r = self.client.post("/recipes/parse-html", json={"url": URL, "html": "<p></p>"})
         assert r.status_code == 401
+
+
+class TestParseText:
+    def test_with_headings(self):
+        from utils.parser import parse_text
+
+        text = """Lemon Rice
+
+        Ingredients
+        - 200 g basmati rice
+        - 1 lemon, zested
+        - Salt
+
+        Method
+        1. Rinse the rice and cook it in salted water for 12 minutes.
+        2. Stir in the zest.
+        """
+        r = parse_text(text)
+        assert r["title"] == "Lemon Rice"
+        assert r["source"] == "text"
+        assert [i["name"] for i in r["ingredients"]] == ["basmati rice", "lemon, zested", "Salt"]
+        assert r["ingredients"][0]["quantity"] == "200"
+        assert [s["text"] for s in r["instructions"]] == [
+            "Rinse the rice and cook it in salted water for 12 minutes.",
+            "Stir in the zest.",
+        ]
+
+    def test_without_headings(self):
+        from utils.parser import parse_text
+
+        text = "Toast\n2 slices bread\n1 tbsp butter\nToast the bread until golden, then spread the butter on it."
+        r = parse_text(text)
+        assert r["title"] == "Toast"
+        assert len(r["ingredients"]) == 2
+        assert len(r["instructions"]) == 1
+
+    def test_route_and_empty_text(self):
+        r = TestParseHtmlRoute.client.post(
+            "/recipes/parse-text", json={"text": "hello"}, headers=TestParseHtmlRoute.auth
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"] == "Couldn't find ingredients or steps in that text."

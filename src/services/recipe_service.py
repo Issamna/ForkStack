@@ -19,11 +19,12 @@ from models.recipe import (
     RecipeOut,
     HTMLIn,
     ShareOut,
+    TextIn,
     URLIn,
 )
 from utils import photos
 from utils.db import RECIPE_OWNER_INDEX, query_all
-from utils.parser import ImportFailed, parse, recipe_scraper
+from utils.parser import ImportFailed, parse, parse_text, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
 
@@ -249,3 +250,12 @@ def parse_recipe_html(data: HTMLIn, current_user_id: str = Depends(get_current_u
         )
     logger.info("import via=browser domain=%s outcome=%s", domain, result["source"])
     return result
+
+
+@router.post("/parse-text")
+def parse_recipe_text(data: TextIn, current_user_id: str = Depends(get_current_user)):
+    """Split pasted recipe text into a draft. Nothing is fetched or saved."""
+    try:
+        return parse_text(data.text)
+    except ImportFailed as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)

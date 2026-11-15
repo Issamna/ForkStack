@@ -85,6 +85,12 @@ class URLIn(BaseModel):
     url: str
 
 
+class TextIn(BaseModel):
+    """Recipe text the user pasted (the last-resort import)."""
+
+    text: str = Field(..., min_length=1, max_length=50_000)
+
+
 class HTMLIn(BaseModel):
     """A page the user's own browser already loaded (the bookmarklet route,
     for sites that block the server's fetch)."""

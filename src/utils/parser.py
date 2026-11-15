@@ -362,3 +362,53 @@ def bs4_scraper(html: str):
             for i, step in enumerate(instructions_raw[:10])
         ],
     }
+
+
+_INGREDIENT_HEADINGS = re.compile(r"^(ingredients?|you will need|shopping list)\s*:?$", re.I)
+_STEP_HEADINGS = re.compile(r"^(method|instructions?|directions?|steps?|preparation)\s*:?$", re.I)
+_STEP_NUMBER = re.compile(r"^(step\s*)?\d+[.)]\s+", re.I)
+_BULLET = re.compile(r"^[-*\u2022]\s*")
+
+
+def parse_text(text: str) -> dict:
+    """Split recipe text pasted by the user into title, ingredients and steps.
+
+    The last-resort import: no page, just text copied from anywhere. Lines
+    under an "Ingredients" heading are ingredients and lines under "Method"
+    (or similar) are steps. Without headings, a line that starts with an
+    amount or a unit is an ingredient and any other line of a sentence or
+    more is a step. The first short line that is neither becomes the title.
+    """
+    lines = [_BULLET.sub("", line.strip()).strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+
+    title, ingredients, steps = None, [], []
+    section = None
+    for line in lines:
+        if _INGREDIENT_HEADINGS.match(line):
+            section = "ingredients"
+            continue
+        if _STEP_HEADINGS.match(line):
+            section = "steps"
+            continue
+        split = parse_ingredient(line)
+        looks_like_ingredient = bool(split["quantity"] or split["measurement_type"])
+        if section == "ingredients" or (section is None and looks_like_ingredient):
+            ingredients.append(split)
+        elif section == "steps" or len(line) > 40:
+            steps.append(_STEP_NUMBER.sub("", line))
+        elif title is None:
+            title = line
+
+    if not ingredients and not steps:
+        raise ImportFailed(422, "Couldn't find ingredients or steps in that text.", "no_recipe")
+    return {
+        "title": title or "Untitled Recipe",
+        "servings": None,
+        "total_time": None,
+        "ingredients": ingredients,
+        "instructions": [
+            {"step_number": i + 1, "text": step} for i, step in enumerate(steps)
+        ],
+        "source": "text",
+    }
