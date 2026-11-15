@@ -365,6 +365,7 @@ export default function RecipeDetailPage() {
       {planning && (
         <PlanDialog
           recipe={recipe}
+          servings={servings}
           weekIso={weekIso}
           onClose={() => setPlanning(false)}
           onAdded={setPlanEntries}

@@ -132,6 +132,32 @@ test.describe("from the list to cook mode (desktop)", () => {
     await expect(page).toHaveURL(/\/recipes$/);
   });
 
+  test("the plan entry keeps the servings picked in the preview", async ({
+    page,
+  }) => {
+    await selectInList(page, UNPLANNED);
+
+    // Seeded at 2 servings: one press of "+" makes 3.
+    await page.getByRole("button", { name: "More servings" }).click();
+    await page.getByRole("button", { name: "Add to plan" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Add to plan" });
+    await dialog.getByLabel("Day").selectOption("fri");
+    const saved = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().includes("/meal-plan?week="),
+    );
+    await dialog.getByRole("button", { name: "Add to plan" }).click();
+
+    const body = (await saved).postDataJSON() as {
+      entries: { title: string; day: string | null; servings: number | null }[];
+    };
+    // Earlier tests plan the same recipe on other days.
+    const entry = body.entries.find(
+      (e) => e.title === UNPLANNED && e.day === "fri",
+    );
+    expect(entry?.servings).toBe(3);
+  });
+
   test("Cook in the preview opens cook mode at the chosen servings", async ({
     page,
   }) => {

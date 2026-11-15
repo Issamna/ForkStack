@@ -6,6 +6,8 @@ import Modal from "./Modal";
 
 interface Props {
   recipe: Recipe;
+  /** The serving count picked on the page; the recipe's own count if absent. */
+  servings?: number | null;
   weekIso: string;
   onClose: () => void;
   /** Called with the week's entries after the save. */
@@ -13,7 +15,13 @@ interface Props {
 }
 
 /** Pick a day and meal, then add the recipe to this week's plan. */
-export default function PlanDialog({ recipe, weekIso, onClose, onAdded }: Props) {
+export default function PlanDialog({
+  recipe,
+  servings,
+  weekIso,
+  onClose,
+  onAdded,
+}: Props) {
   const [day, setDay] = useState("");
   const [meal, setMeal] = useState("dinner");
   const [saving, setSaving] = useState(false);
@@ -35,7 +43,7 @@ export default function PlanDialog({ recipe, weekIso, onClose, onAdded }: Props)
       meal: meal || null,
       who: null,
       eat_out: false,
-      servings: recipe.servings ?? null,
+      servings: servings ?? recipe.servings ?? null,
     };
     try {
       // Read the plan again rather than trust a copy from page load: if that

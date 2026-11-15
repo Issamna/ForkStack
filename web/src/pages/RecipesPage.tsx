@@ -517,6 +517,9 @@ export default function RecipesPage() {
       {planningFor && (
         <PlanDialog
           recipe={planningFor}
+          servings={
+            picked?.id === planningFor.recipe_id ? picked.servings : null
+          }
           weekIso={weekIso}
           onClose={() => setPlanningFor(null)}
           onAdded={setPlanEntries}
