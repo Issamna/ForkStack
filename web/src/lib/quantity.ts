@@ -61,6 +61,24 @@ export function scaleQuantity(quantity: string, factor: number): string {
   return n === null ? quantity : format(n * factor);
 }
 
+/**
+ * How far to scale a recipe's quantities for a serving count. Without both
+ * numbers there is nothing to scale against, so quantities stay as written.
+ */
+export function servingsFactor(
+  base: number | null | undefined,
+  servings: number | null | undefined,
+): number {
+  return base && servings ? servings / base : 1;
+}
+
+/** A servings count from a query string: a whole number of 1 or more, else null. */
+export function parseServings(raw: string | null): number | null {
+  if (!raw || !/^\d{1,3}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 ? n : null;
+}
+
 /** Loose canonical form for comparing an ingredient to a shopping-list line. */
 export function normalizeName(name: string): string {
   return name

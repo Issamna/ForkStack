@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import LoadError from "../components/LoadError";
+import Modal from "../components/Modal";
+import PlanDialog from "../components/PlanDialog";
+import ServingsStepper from "../components/ServingsStepper";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
-import { normalizeName, scaleQuantity } from "../lib/quantity";
+import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip } from "../lib/week";
 
@@ -18,6 +21,7 @@ export default function RecipeDetailPage() {
   const recipeLoad = useLoad(() => api.recipes.get(id ?? ""), [id]);
   const recipe = recipeLoad.data;
   const [showConfirm, setShowConfirm] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [adding, setAdding] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfMessage, setPdfMessage] = useState("");
@@ -49,8 +53,7 @@ export default function RecipeDetailPage() {
 
   // Quantities are scaled by however far the stepper is from the recipe's own
   // serving count; without a base there is nothing to scale against.
-  const factor =
-    recipe?.servings && servings ? servings / recipe.servings : 1;
+  const factor = servingsFactor(recipe?.servings, servings);
 
   const onList = useMemo(
     () =>
@@ -214,11 +217,13 @@ export default function RecipeDetailPage() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2 sm:mt-auto sm:pt-5">
-            <Link to="/meal-plan" className="pill-primary">
+            <button onClick={() => setPlanning(true)} className="pill-primary">
               Add to plan
-            </Link>
+            </button>
             <Link
-              to={`/recipes/${recipe.recipe_id}/cook`}
+              to={`/recipes/${recipe.recipe_id}/cook${
+                servings ? `?servings=${servings}` : ""
+              }`}
               className="pill-outline"
             >
               Cook mode
@@ -286,25 +291,7 @@ export default function RecipeDetailPage() {
               Ingredients
             </h2>
             {recipe.servings && servings != null && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setServings(Math.max(1, servings - 1))}
-                  aria-label="Fewer servings"
-                  className="icon-pill h-8 w-8"
-                >
-                  −
-                </button>
-                <span className="min-w-4 text-center text-[14px] font-semibold text-primary">
-                  {servings}
-                </span>
-                <button
-                  onClick={() => setServings(servings + 1)}
-                  aria-label="More servings"
-                  className="icon-pill h-8 w-8"
-                >
-                  +
-                </button>
-              </div>
+              <ServingsStepper servings={servings} onChange={setServings} />
             )}
           </div>
 
@@ -375,32 +362,46 @@ export default function RecipeDetailPage() {
         </section>
       </div>
 
+      {planning && (
+        <PlanDialog
+          recipe={recipe}
+          weekIso={weekIso}
+          onClose={() => setPlanning(false)}
+          onAdded={setPlanEntries}
+        />
+      )}
+
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-primary/30 p-4">
-          <div className="card-surface w-full max-w-sm border-danger-line bg-danger-bg p-6 text-center">
-            <h2 className="font-serif text-[20px] font-semibold text-danger">
-              Delete this recipe?
-            </h2>
-            <p className="meta mt-2">This action cannot be undone.</p>
-            <div className="mt-5 flex justify-center gap-2">
-              <button
-                onClick={() => setShowConfirm(false)}
-                className="pill-outline"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  confirmDelete();
-                  setShowConfirm(false);
-                }}
-                className="rounded-pill border border-danger px-4 py-2 text-[13px] font-semibold text-danger transition hover:bg-danger hover:text-white"
-              >
-                Delete
-              </button>
-            </div>
+        <Modal
+          labelledBy="delete-dialog-title"
+          onClose={() => setShowConfirm(false)}
+          panelClassName="card-surface w-full max-w-sm border-danger-line bg-danger-bg p-6 text-center"
+        >
+          <h2
+            id="delete-dialog-title"
+            className="font-serif text-[20px] font-semibold text-danger"
+          >
+            Delete this recipe?
+          </h2>
+          <p className="meta mt-2">This action cannot be undone.</p>
+          <div className="mt-5 flex justify-center gap-2">
+            <button
+              onClick={() => setShowConfirm(false)}
+              className="pill-outline"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                confirmDelete();
+                setShowConfirm(false);
+              }}
+              className="rounded-pill border border-danger px-4 py-2 text-[13px] font-semibold text-danger transition hover:bg-danger hover:text-white"
+            >
+              Delete
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

@@ -11,6 +11,40 @@ export interface KitchenTimer {
   done: boolean;
 }
 
+const storageKey = (recipeId: string) => `forkstack:timers:${recipeId}`;
+
+/** Timers saved for this recipe in this tab. Any failure reads as "none". */
+function loadTimers(recipeId: string): KitchenTimer[] {
+  try {
+    const raw = sessionStorage.getItem(storageKey(recipeId));
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (t): t is KitchenTimer =>
+        !!t &&
+        typeof t.id === "string" &&
+        typeof t.label === "string" &&
+        Number.isFinite(t.endsAt) &&
+        Number.isFinite(t.total) &&
+        typeof t.done === "boolean",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveTimers(recipeId: string, timers: KitchenTimer[]) {
+  try {
+    if (timers.length) {
+      sessionStorage.setItem(storageKey(recipeId), JSON.stringify(timers));
+    } else {
+      sessionStorage.removeItem(storageKey(recipeId));
+    }
+  } catch {
+    /* storage blocked or full -- the timers still run, they just won't survive leaving */
+  }
+}
+
 /** Short double beep. Synthesised so there's no audio asset to ship or cache. */
 function beep() {
   try {
@@ -39,7 +73,8 @@ function beep() {
 }
 
 /**
- * Several kitchen timers at once.
+ * Several kitchen timers at once, kept per recipe in sessionStorage so they
+ * are still running after you leave cook mode and come back (same tab only).
  *
  * Deliberately in-app only: the alarm fires while cook mode is open, which the
  * screen wake lock already keeps it. Nothing fires in the background -- that
@@ -47,10 +82,14 @@ function beep() {
  * Because each timer stores its end time, the remaining time is still right
  * when you come back even if the interval stopped running.
  */
-export function useTimers() {
-  const [timers, setTimers] = useState<KitchenTimer[]>([]);
+export function useTimers(recipeId: string) {
+  const [timers, setTimers] = useState<KitchenTimer[]>(() =>
+    loadTimers(recipeId),
+  );
   const [now, setNow] = useState(() => Date.now());
   const alerted = useRef(new Set<string>());
+
+  useEffect(() => saveTimers(recipeId, timers), [recipeId, timers]);
 
   useEffect(() => {
     if (!timers.length) return;

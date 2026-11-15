@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import LoadError from "../components/LoadError";
+import PlanDialog from "../components/PlanDialog";
+import ServingsStepper from "../components/ServingsStepper";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
-import { normalizeName, scaleQuantity } from "../lib/quantity";
+import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
-import {
-  ALL_DAYS,
-  MEALS,
-  currentWeekIso,
-  dayChip,
-  mealLabel,
-} from "../lib/week";
+import { currentWeekIso, dayChip, mealLabel } from "../lib/week";
 
 type Scope = "mine" | "shared" | "discover";
-const SCALES = [0.5, 1, 2, 3];
 const base = import.meta.env.BASE_URL;
 
 /** "35 min · serves 4 · Pasta" — every part is optional. */
@@ -41,17 +36,16 @@ export default function RecipesPage() {
   const [scope, setScope] = useState<Scope>("mine");
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [scale, setScale] = useState(1);
+  // The serving count picked in the preview, for the recipe it was picked on.
+  const [picked, setPicked] = useState<{ id: string; servings: number } | null>(
+    null,
+  );
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const [planEntries, setPlanEntries] = useState<MealEntry[]>([]);
   const [listItems, setListItems] = useState<ShoppingItem[]>([]);
 
   const [planningFor, setPlanningFor] = useState<Recipe | null>(null);
-  const [planDay, setPlanDay] = useState("");
-  const [planMeal, setPlanMeal] = useState("dinner");
-  const [planSaving, setPlanSaving] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
 
   const filterRef = useRef<HTMLInputElement>(null);
   const [importUrl, setImportUrl] = useState("");
@@ -153,18 +147,17 @@ export default function RecipesPage() {
     }
   }, [visible, selectedId, loading]);
 
-  useEffect(() => setScale(1), [selectedId]);
+  const servings =
+    selected && picked?.id === selected.recipe_id
+      ? picked.servings
+      : (selected?.servings ?? null);
 
   const openSelected = useCallback(() => {
     if (selected) navigate(`/recipes/${selected.recipe_id}`);
   }, [selected, navigate]);
 
   const startPlanning = useCallback((r: Recipe | null) => {
-    if (!r) return;
-    setPlanningFor(r);
-    setPlanDay("");
-    setPlanMeal("dinner");
-    setPlanError(null);
+    if (r) setPlanningFor(r);
   }, []);
 
   const move = useCallback(
@@ -183,6 +176,8 @@ export default function RecipesPage() {
   // Keyboard: ↑ ↓ move · ↵ open · p add to plan · / focus filter.
   // Ignored while a field has focus, so typing in the filter still works.
   useEffect(() => {
+    // A dialog is open: its own keys apply, not the list's.
+    if (planningFor) return;
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement | null;
       const typing =
@@ -215,43 +210,7 @@ export default function RecipesPage() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [move, openSelected, startPlanning, selected]);
-
-  async function confirmPlan() {
-    if (!planningFor) return;
-    setPlanSaving(true);
-    setPlanError(null);
-    const id =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : Date.now().toString(36);
-    const entry: MealEntry = {
-      id,
-      recipe_id: planningFor.recipe_id,
-      title: planningFor.title,
-      tags: planningFor.recipe_tags || [],
-      day: planDay || null,
-      meal: planMeal || null,
-      who: null,
-      eat_out: false,
-      servings: planningFor.servings ?? null,
-    };
-    try {
-      // Read the plan again rather than trust the copy from page load: if that
-      // read had failed, `planEntries` is empty and saving it would erase the week.
-      const current = await api.mealPlan.get(weekIso);
-      const res = await api.mealPlan.save(weekIso, [
-        ...(current.entries || []),
-        entry,
-      ]);
-      setPlanEntries(res.entries || []);
-      setPlanningFor(null);
-    } catch {
-      setPlanError("We couldn't add this to your plan. Check your connection and try again.");
-    } finally {
-      setPlanSaving(false);
-    }
-  }
+  }, [move, openSelected, startPlanning, selected, planningFor]);
 
   // "7 of 12 already on this week's shopping list" — matched by loose
   // canonical name against the live list, so it stays honest if the list moves.
@@ -494,8 +453,10 @@ export default function RecipesPage() {
             {selected ? (
               <PreviewPane
                 recipe={selected}
-                scale={scale}
-                setScale={setScale}
+                servings={servings}
+                setServings={(n) =>
+                  setPicked({ id: selected.recipe_id, servings: n })
+                }
                 overlap={listOverlap}
                 onPlan={() => startPlanning(selected)}
               />
@@ -553,65 +514,13 @@ export default function RecipesPage() {
         </div>
       )}
 
-      {/* ---------------- Add-to-plan dialog ---------------- */}
       {planningFor && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-primary/30 p-4 sm:items-center">
-          <div className="card-surface w-full max-w-sm p-5">
-            <h2 className="font-serif text-[20px] font-semibold text-primary">
-              Add to plan
-            </h2>
-            <p className="meta mt-0.5 truncate">{planningFor.title}</p>
-
-            <label className="eyebrow mt-4 block">Day</label>
-            <select
-              value={planDay}
-              onChange={(e) => setPlanDay(e.target.value)}
-              className="form-input mt-1 w-full"
-            >
-              <option value="">Anytime this week</option>
-              {ALL_DAYS.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-
-            <label className="eyebrow mt-3 block">Meal</label>
-            <select
-              value={planMeal}
-              onChange={(e) => setPlanMeal(e.target.value)}
-              className="form-input mt-1 w-full"
-            >
-              {MEALS.map((m) => (
-                <option key={m} value={m}>
-                  {mealLabel(m)}
-                </option>
-              ))}
-            </select>
-
-            {planError && (
-              <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">
-                {planError}
-              </p>
-            )}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={() => setPlanningFor(null)}
-                className="pill-outline"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmPlan}
-                disabled={planSaving}
-                className="pill-primary"
-              >
-                {planSaving ? "Adding…" : "Add to plan"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <PlanDialog
+          recipe={planningFor}
+          weekIso={weekIso}
+          onClose={() => setPlanningFor(null)}
+          onAdded={setPlanEntries}
+        />
       )}
     </div>
   );
@@ -619,17 +528,21 @@ export default function RecipesPage() {
 
 function PreviewPane({
   recipe,
-  scale,
-  setScale,
+  servings,
+  setServings,
   overlap,
   onPlan,
 }: {
   recipe: Recipe;
-  scale: number;
-  setScale: (n: number) => void;
+  servings: number | null;
+  setServings: (n: number) => void;
   overlap: { hit: number; total: number } | null;
   onPlan: () => void;
 }) {
+  const factor = servingsFactor(recipe.servings, servings);
+  const cookPath = `/recipes/${recipe.recipe_id}/cook${
+    servings ? `?servings=${servings}` : ""
+  }`;
   const chip = [
     recipe.total_time ? `${recipe.total_time} MIN` : null,
     recipe.servings ? `SERVES ${recipe.servings}` : null,
@@ -674,6 +587,9 @@ function PreviewPane({
           <button onClick={onPlan} className="pill-primary">
             Add to plan
           </button>
+          <Link to={cookPath} className="pill-outline">
+            Cook
+          </Link>
           <Link to={`/recipes/${recipe.recipe_id}`} className="pill-outline">
             Open full recipe
           </Link>
@@ -695,27 +611,15 @@ function PreviewPane({
             <span className="eyebrow">
               Ingredients · {recipe.ingredients.length}
             </span>
-            <label className="sr-only" htmlFor="scale">
-              Scale quantities
-            </label>
-            <select
-              id="scale"
-              value={scale}
-              onChange={(e) => setScale(Number(e.target.value))}
-              className="rounded border border-field bg-card px-1.5 py-0.5 text-[12px] font-semibold text-terracotta"
-            >
-              {SCALES.map((s) => (
-                <option key={s} value={s}>
-                  Scale ×{s}
-                </option>
-              ))}
-            </select>
+            {recipe.servings && servings != null && (
+              <ServingsStepper servings={servings} onChange={setServings} />
+            )}
           </div>
           <ul className="mt-3 space-y-1.5">
             {recipe.ingredients.map((ing, i) => (
               <li key={i} className="text-[13px] text-textgray">
                 <span className="font-semibold text-primary">
-                  {scaleQuantity(ing.quantity, scale)} {ing.measurement_type}
+                  {scaleQuantity(ing.quantity, factor)} {ing.measurement_type}
                 </span>{" "}
                 {ing.name}
               </li>

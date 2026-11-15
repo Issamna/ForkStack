@@ -44,8 +44,16 @@ def ing(quantity, unit, name):
     return {"name": name, "quantity": quantity, "measurement_type": unit}
 
 
-def steps(*texts):
-    return [{"step_number": i + 1, "text": t} for i, t in enumerate(texts)]
+def steps(*texts, timers=None):
+    """`timers` maps a 1-based step number to its timer length in seconds."""
+    timers = timers or {}
+    out = []
+    for i, t in enumerate(texts):
+        step = {"step_number": i + 1, "text": t}
+        if i + 1 in timers:
+            step["duration_seconds"] = timers[i + 1]
+        out.append(step)
+    return out
 
 
 RECIPES = [
@@ -127,6 +135,7 @@ RECIPES = [
             "Use rice cooked the day before -- fresh rice steams instead of frying.",
             "Scramble the eggs in a very hot wok and set aside.",
             "Fry the chicken hard, add garlic and peas, then the rice, soy and sesame oil. Return the egg and finish with spring onion.",
+            timers={2: 120, 3: 300},
         ),
     },
     {
