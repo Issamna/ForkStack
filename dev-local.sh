@@ -38,7 +38,6 @@ export AWS_DEFAULT_REGION=us-east-1
 
 export RECIPE_TABLE=RecipeTable
 export RECIPE_TAG_TABLE=RecipeTagTable
-export INGREDIENT_TABLE=IngredientTable
 export MEAL_PLAN_TABLE=MealPlanTable
 export SHOPPING_LIST_TABLE=ShoppingListTable
 export RECIPE_PHOTO_BUCKET="${RECIPE_PHOTO_BUCKET:-forkstack-photos-local}"

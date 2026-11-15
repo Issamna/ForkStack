@@ -216,3 +216,35 @@ class TestGenerate:
 
     def test_requires_auth(self, mock_table, mock_mp, mock_recipe):
         assert client.post(f"/shopping-list/generate?week={WEEK}").status_code == 401
+
+
+class TestAisleFixes:
+    """Found by categorizing the seeded week's ingredients (task 10)."""
+
+    def test_british_names_and_pasta_shapes(self):
+        cases = {
+            "lemon juice": "produce",
+            "lime juice": "produce",
+            "orange juice": "beverages",
+            "rigatoni": "pantry",
+            "fusilli": "pantry",
+            "cornflour": "pantry",
+            "chilli flakes": "spices",
+            "red pepper flakes": "spices",
+            "green chillies": "produce",
+            "sweet chilli sauce": "pantry",
+            "halloumi": "dairy",
+            "greek yoghurt": "dairy",
+            "chia seeds": "pantry",
+            "sesame seeds": "pantry",
+            "aubergines": "produce",
+            "courgette": "produce",
+            "red peppers": "produce",
+            "cayenne pepper": "spices",
+            "fresh coriander": "produce",
+            "pak choi": "produce",
+        }
+        assert {n: categorize(n) for n in cases} == cases
+
+    def test_chillies_merge_with_chilli(self):
+        assert canonical_name("green chillies") == canonical_name("green chilli")

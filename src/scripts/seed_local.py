@@ -33,7 +33,6 @@ from utils.db import table_definition
 TABLES = {
     "RecipeTable": "recipe_id",
     "RecipeTagTable": "id",
-    "IngredientTable": "ingredient_id",
     "MealPlanTable": "user_id",
     "ShoppingListTable": "user_id",
 }

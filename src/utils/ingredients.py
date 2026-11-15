@@ -71,7 +71,13 @@ _UNIT_ALIASES = {
 }
 
 
+# Plurals the suffix rules get wrong ("chillies" is not "chilly").
+_IRREGULAR_PLURALS = {"chillies": "chilli", "chilies": "chili"}
+
+
 def _singular(word: str) -> str:
+    if word in _IRREGULAR_PLURALS:
+        return _IRREGULAR_PLURALS[word]
     if word in _NO_SINGULAR or len(word) <= 3:
         return word
     if word.endswith("ies"):

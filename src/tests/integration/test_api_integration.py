@@ -22,7 +22,6 @@ from utils.db import table_definition
 TABLES = {
     "RecipeTable": "recipe_id",
     "RecipeTagTable": "id",
-    "IngredientTable": "ingredient_id",
     "MealPlanTable": "user_id",
     "ShoppingListTable": "user_id",
 }
@@ -42,7 +41,6 @@ def client():
                 "AWS_DEFAULT_REGION": "us-east-1",
                 "RECIPE_TABLE": "RecipeTable",
                 "RECIPE_TAG_TABLE": "RecipeTagTable",
-                "INGREDIENT_TABLE": "IngredientTable",
                 "MEAL_PLAN_TABLE": "MealPlanTable",
                 "SHOPPING_LIST_TABLE": "ShoppingListTable",
                 "RECIPE_PHOTO_BUCKET": BUCKET,

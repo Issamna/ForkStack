@@ -45,6 +45,19 @@ _PHRASES = {
     "garlic powder": "spices", "onion powder": "spices",
     "chili powder": "spices", "red pepper flake": "spices",
     "bay leaf": "spices",
+    # Squeezed from fresh fruit, not a drink.
+    "lemon juice": "produce", "lime juice": "produce",
+    "lemon zest": "produce", "lime zest": "produce",
+    # In British recipes "red pepper" is the vegetable; the flakes are a
+    # longer phrase and are matched first.
+    "red pepper": "produce", "green pepper": "produce",
+    "yellow pepper": "produce", "orange pepper": "produce",
+    "chilli flake": "spices", "chili flake": "spices",
+    "chilli powder": "spices",
+    "fresh coriander": "produce",
+    # Fresh chillies ("chillies" doesn't singularize to "chilli").
+    "chilli": "produce", "chilli sauce": "pantry",
+    "pak choi": "produce", "bok choy": "produce",
 }
 
 _TOKENS = {
@@ -63,6 +76,7 @@ _TOKENS = {
             "jalapeno", "jalapeño", "serrano", "habanero", "poblano",
             "eggplant", "corn", "pea", "asparagus", "radish", "beet",
             "turnip", "fennel", "chard", "lemongrass", "coconut", "sprout",
+            "aubergine", "courgette",
         ],
         "produce",
     ),
@@ -82,6 +96,7 @@ _TOKENS = {
             "milk", "cheese", "cheddar", "mozzarella", "parmesan", "feta",
             "ricotta", "gouda", "brie", "swiss", "butter", "yogurt", "cream",
             "egg", "buttermilk", "mascarpone", "provolone", "ghee",
+            "yoghurt", "halloumi", "paneer",
         ],
         "dairy",
     ),
@@ -102,7 +117,11 @@ _TOKENS = {
             "cocoa", "vanilla", "yeast", "cornstarch", "breadcrumb",
             "ketchup", "mustard", "mayonnaise", "mayo", "olive", "caper",
             "raisin", "cracker", "tahini", "miso", "couscous", "barley",
-            "polenta",
+            "polenta", "cornflour", "seed",
+            # pasta shapes
+            "rigatoni", "fusilli", "farfalle", "linguine", "fettuccine",
+            "tagliatelle", "lasagne", "lasagna", "orzo", "ziti", "rotini",
+            "vermicelli", "ramen", "udon", "gnocchi",
         ],
         "pantry",
     ),

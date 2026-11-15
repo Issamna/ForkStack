@@ -17,7 +17,6 @@ Runs rooted at `src/` — modules import as top-level (`from services import ...
 | `/recipes` | `recipe_service.py` | `recipe.py` (`RecipeIn/Out`, `InstructionStep`, `PhotoUploadIn/Out`, `URLIn`, `RecipeTag`) | `RECIPE_TABLE` | CRUD + `/search` + `/{id}/pdf` (base64) + `/parse-url` (URL import) + `POST /photo-upload` (presigned S3 POST) |
 | `/users` | `user_service.py` | — | — | only `DELETE /me` (cascades app-data deletion). Identity/login/profile are **Clerk**, not here. |
 | `/tags` | `tag_service.py` | `recipe.py::RecipeTag` | `RECIPE_TAG_TABLE` | list/get/create |
-| `/ingredients` | `ingredient_service.py` | `ingredient.py` | `INGREDIENT_TABLE` | shared **add-only** catalog (list/get/create; no PUT/DELETE); USDA-seeded |
 | `/meal-plan` | `meal_plan_service.py` | `meal_plan.py` | `MEAL_PLAN_TABLE` | GET/PUT by `?week=YYYY-MM-DD` |
 | `/shopping-list` | `shopping_list_service.py` | `shopping_list.py` | `SHOPPING_LIST_TABLE` | `/generate`, GET, PUT by `?week=` |
 | `/feedback` | `feedback_service.py` | `feedback.py` (`FeedbackIn/Out`) | — (no table) | `POST` files a bug/feature report as a GitHub issue; token from SSM (`GITHUB_FEEDBACK_PARAM`) or `GITHUB_FEEDBACK_TOKEN` |
@@ -31,7 +30,7 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - `utils/pdf.py` — `build_recipe_pdf` (reportlab).
 - `utils/photos.py` — recipe photo storage: `presigned_upload` (POST policy), `owns_key` (validates a client-supplied `image_key`), `view_url` (presigned GET), `delete`. Bucket from `RECIPE_PHOTO_BUCKET`.
 - `utils/ingredients.py` (`canonical_name/unit`, `clean_name`), `utils/quantity.py` (`parse_quantity`, `format_quantity`, `parse_servings`), `utils/categories.py` (`categorize` → grocery aisle) — the shopping-list aggregation stack.
-- `scripts/` — `usda_fetch.py`, `usda_mass.py`, `recipe_tags_backfill.py`: one-off USDA import / tag backfill tooling (**not** in the request path). `seed_local.py`: creates the tables and seeds 12 recipes for local dev (localhost endpoints only).
+- `scripts/` — `recipe_tags_backfill.py` and `migrate_share_links.py`: one-off tooling (**not** in the request path). `seed_local.py`: creates the tables and seeds 12 recipes for local dev (localhost endpoints only).
 - `tests/` — `unit/` (patch `services.<name>.table`), `integration/` (real app), `conftest.py` + `helpers.py` (auth bypass).
 
 ## Frontend (`web/`, React 19 + Vite + TypeScript + Tailwind)
@@ -65,7 +64,7 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - Identity comes from `useAuth().userId` (`lib/auth`); ownership-aware UI compares it to `recipe.owner_id`.
 
 ## Infrastructure (`infrastructure/`, entry `app.py`)
-- `app_stack.py` — **AppStack**: 5 DynamoDB tables (all `PAY_PER_REQUEST`; Ingredient/MealPlan/ShoppingList=RETAIN; no UserTable — identity is Clerk), private photo S3 bucket (RETAIN, `RECIPE_PHOTO_BUCKET`), `PythonFunction` Lambda from `src/` (`api.py::handler`, py3.12, 29s, 512MB), proxy `LambdaRestApi` with stage throttling. `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES` + table env vars + `ALLOWED_ORIGINS` + `GITHUB_FEEDBACK_*` set here; Lambda may read the feedback token from SSM. No Secrets Manager.
+- `app_stack.py` — **AppStack**: 4 DynamoDB tables (all `PAY_PER_REQUEST` and RETAIN; RecipeTable has the `OwnerIndex` and `ShareTokenIndex` GSIs; no UserTable — identity is Clerk), private photo S3 bucket (RETAIN, `RECIPE_PHOTO_BUCKET`), `PythonFunction` Lambda from `src/` (`api.py::handler`, py3.12, 29s, 512MB), proxy `LambdaRestApi` with stage throttling. `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES` + table env vars + `ALLOWED_ORIGINS` + `GITHUB_FEEDBACK_*` set here; Lambda may read the feedback token from SSM. No Secrets Manager.
 - `frontend_stack.py` — **FrontendStack**: S3 + CloudFront, SPA 403/404→index fallback, security-headers policy (CSP Report-Only, allows Clerk), deploys `web/dist-cloudfront`.
 
 ## Other

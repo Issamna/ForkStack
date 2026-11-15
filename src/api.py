@@ -13,7 +13,6 @@ from services import (
     recipe_service,
     user_service,
     tag_service,
-    ingredient_service,
     meal_plan_service,
     shopping_list_service,
     shared_service,
@@ -35,7 +34,6 @@ app = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(recipe_service.router, prefix="/recipes", tags=["recipes"])
 app.include_router(user_service.router, prefix="/users", tags=["users"])
 app.include_router(tag_service.router, prefix="/tags", tags=["tags"])
-app.include_router(ingredient_service.router, prefix="/ingredients", tags=["ingredients"])
 app.include_router(meal_plan_service.router, prefix="/meal-plan", tags=["meal-plan"])
 app.include_router(
     shopping_list_service.router, prefix="/shopping-list", tags=["shopping-list"]

@@ -71,16 +71,6 @@ class AppStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
-        ingredient_table = dynamodb.Table(
-            self,
-            "IngredientTable",
-            partition_key=dynamodb.Attribute(
-                name="ingredient_id", type=dynamodb.AttributeType.STRING
-            ),
-            point_in_time_recovery=True,
-            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
-            removal_policy=RemovalPolicy.RETAIN,
-        )
         meal_plan_table = dynamodb.Table(
             self,
             "MealPlanTable",
@@ -160,7 +150,6 @@ class AppStack(Stack):
             environment={
                 "RECIPE_TABLE": recipe_table.table_name,
                 "RECIPE_TAG_TABLE": recipe_tag_table.table_name,
-                "INGREDIENT_TABLE": ingredient_table.table_name,
                 "MEAL_PLAN_TABLE": meal_plan_table.table_name,
                 "SHOPPING_LIST_TABLE": shopping_list_table.table_name,
                 "CLERK_ISSUER": clerk_issuer,
@@ -190,7 +179,6 @@ class AppStack(Stack):
 
         recipe_table.grant_read_write_data(lambda_fn)
         recipe_tag_table.grant_read_write_data(lambda_fn)
-        ingredient_table.grant_read_write_data(lambda_fn)
         meal_plan_table.grant_read_write_data(lambda_fn)
         shopping_list_table.grant_read_write_data(lambda_fn)
 

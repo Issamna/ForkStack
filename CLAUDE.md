@@ -58,7 +58,7 @@ cdk diff                                        # all cdk commands need -c alarm
 ## Architecture
 
 ### Backend request flow
-`api.py` builds the FastAPI app and mounts one router per domain under a prefix: `/recipes`, `/users`, `/tags`, `/ingredients`, `/meal-plan`, `/shopping-list`, `/feedback` (in-app bug/feature reports, filed as GitHub issues using a token from SSM Parameter Store). `Mangum(app)` (exported as `handler`) adapts it to Lambda; API Gateway is a catch-all proxy (`proxy=True`), so all routing happens inside FastAPI.
+`api.py` builds the FastAPI app and mounts one router per domain under a prefix: `/recipes`, `/users`, `/tags`, `/meal-plan`, `/shopping-list`, `/feedback` (in-app bug/feature reports, filed as GitHub issues using a token from SSM Parameter Store). `Mangum(app)` (exported as `handler`) adapts it to Lambda; API Gateway is a catch-all proxy (`proxy=True`), so all routing happens inside FastAPI.
 
 Each service module (`src/services/*.py`) owns its own `boto3` DynamoDB table handle, read from an env var with a local-dev default (e.g. `os.environ.get("RECIPE_TABLE", "RecipeTable")`). These env vars are injected by `app_stack.py`. There is no ORM — items are plain dicts written with `put_item`.
 
@@ -77,7 +77,7 @@ Recipes may carry a user-uploaded photo. DynamoDB stores only `image_key` (the S
 
 ## CDK stacks
 
-- **AppStack** — needs the alarm address at synth: `-c alarm_email=...` or `ALARM_EMAIL` (a repo variable in `deploy.yml`). DynamoDB tables (Recipe, RecipeTag, Ingredient, MealPlan, ShoppingList — no UserTable; identity is in Clerk), a private S3 bucket for recipe photos, the `PythonFunction` Lambda built from `src/` (index `api.py`, handler `handler`, Python 3.12), and a proxy `LambdaRestApi` with stage throttling. Every table and the photo bucket are `RETAIN` (explicit in code; CDK also defaults tables to it). Table env vars, `RECIPE_PHOTO_BUCKET`, `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES`, and `ALLOWED_ORIGINS` (CORS) are set here. No Secrets Manager (JWKS verification needs no secret).
+- **AppStack** — (the old IngredientTable was removed from the stack; being `RETAIN`, the table itself is left in AWS until deleted by hand) needs the alarm address at synth: `-c alarm_email=...` or `ALARM_EMAIL` (a repo variable in `deploy.yml`). DynamoDB tables (Recipe, RecipeTag, MealPlan, ShoppingList — no UserTable; identity is in Clerk), a private S3 bucket for recipe photos, the `PythonFunction` Lambda built from `src/` (index `api.py`, handler `handler`, Python 3.12), and a proxy `LambdaRestApi` with stage throttling. Every table and the photo bucket are `RETAIN` (explicit in code; CDK also defaults tables to it). Table env vars, `RECIPE_PHOTO_BUCKET`, `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES`, and `ALLOWED_ORIGINS` (CORS) are set here. No Secrets Manager (JWKS verification needs no secret).
 - **Every table must be `PAY_PER_REQUEST`.** CDK's default is PROVISIONED 5 RCU + 5 WCU *per table*, which bills 24/7 whether or not anything reads or writes. Five tables at that default sit exactly on the always-free 25+25 ceiling, so adding a sixth silently starts charging for the whole account (this cost ~$5.80 in July 2026). On-demand costs nothing at idle.
 - **FrontendStack** — S3 + CloudFront hosting mirror, deployed from `web/dist-cloudfront` (Vite base `/`), with 403/404 → `/index.html` SPA fallback and a security-headers policy (CSP is Report-Only, allows Clerk's Frontend API).
 
@@ -120,4 +120,4 @@ failing pipeline as a stop, not a retry.
 - Because service modules bind their table handle at import time, tests patch the module-level `table` object, not `boto3`.
 - A user's recipes are read with a query on RecipeTable's `OwnerIndex` GSI (`recipe_service.owned_by`, `utils/db.query_all`). Other scans go through `utils/db.scan_all` (follows `LastEvaluatedKey`); a raw `table.scan().get("Items")` would silently truncate past 1 MB, so use the helper. Local and test tables are created from `utils/db.table_definition`, which must match `app_stack.py`.
 - All frontend API calls go through `web/src/lib/api.ts`, which attaches the Clerk session token (`window.Clerk.session.getToken()`) to every request. Response shapes are the interfaces in `web/src/lib/types.ts`.
-- `src/scripts/` (USDA ingredient importers) are one-off backfill tooling, not part of the request path. They read `USDA_API_KEY`/`FORKSTACK_API_URL` from the env.
+- `src/scripts/` holds one-off tooling, not part of the request path: `seed_local.py` (local data), `recipe_tags_backfill.py`, and `migrate_share_links.py` (run once after the share-links deploy).
