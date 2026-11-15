@@ -1,5 +1,6 @@
 import type {
   MealEntry,
+  MealPlan,
   ParsedRecipe,
   PhotoUpload,
   Recipe,
@@ -12,6 +13,8 @@ import { getAuthToken } from "./auth";
 const API_BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ??
   "https://e6q9keyixh.execute-api.us-east-1.amazonaws.com/prod";
+
+const generating = new Map<string, Promise<ShoppingList>>();
 
 export class ApiError extends Error {
   constructor(
@@ -77,25 +80,43 @@ export const api = {
     tags: () => req<Tag[]>("/tags"),
   },
   mealPlan: {
-    get: (week: string) =>
-      req<{ week: string; entries: MealEntry[] }>(`/meal-plan?week=${week}`),
-    save: (week: string, entries: MealEntry[]) =>
-      req<{ week: string; entries: MealEntry[] }>(`/meal-plan?week=${week}`, {
+    get: (week: string) => req<MealPlan>(`/meal-plan?week=${week}`),
+    // `version` is the one last read; the server refuses (409) if the week was
+    // saved elsewhere since. Left out, the save always goes through.
+    save: (week: string, entries: MealEntry[], version?: number) =>
+      req<MealPlan>(`/meal-plan?week=${week}`, {
         method: "PUT",
-        body: JSON.stringify({ entries }),
+        body: JSON.stringify({ entries, version }),
       }),
   },
   shoppingList: {
-    generate: (week: string) =>
-      req<ShoppingList>(`/shopping-list/generate?week=${week}`, {
-        method: "POST",
-        body: "{}",
-      }),
+    // Generating saves the week, so each one moves its version on. Two at the
+    // same moment for one week (the page loading twice in development) share
+    // one request, or the later response would carry a version the server has
+    // already passed. From another tab the server saves conditionally and can
+    // answer 409; generating again is safe and gives the latest.
+    generate: (week: string) => {
+      const pending = generating.get(week);
+      if (pending) return pending;
+      const run = () =>
+        req<ShoppingList>(`/shopping-list/generate?week=${week}`, {
+          method: "POST",
+          body: "{}",
+        });
+      const request = run()
+        .catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 409) return run();
+          throw err;
+        })
+        .finally(() => generating.delete(week));
+      generating.set(week, request);
+      return request;
+    },
     get: (week: string) => req<ShoppingList>(`/shopping-list?week=${week}`),
-    save: (week: string, items: ShoppingItem[]) =>
+    save: (week: string, items: ShoppingItem[], version?: number) =>
       req<ShoppingList>(`/shopping-list?week=${week}`, {
         method: "PUT",
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, version }),
       }),
   },
   users: {

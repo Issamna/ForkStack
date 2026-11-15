@@ -75,9 +75,17 @@ export interface ShoppingItem {
   category?: string;
 }
 
+export interface MealPlan {
+  week: string;
+  entries: MealEntry[];
+  /** Counts saves of this week; sent back with a save to detect another tab's. */
+  version: number;
+}
+
 export interface ShoppingList {
   week: string;
   items: ShoppingItem[];
+  version: number;
 }
 
 export interface Tag {

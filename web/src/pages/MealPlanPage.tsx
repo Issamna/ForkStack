@@ -73,9 +73,16 @@ export default function MealPlanPage() {
   }
 
   // A failed save leaves the change on screen and counted as unsaved.
-  const saver = useSaver((week: string, next: MealEntry[]) =>
-    api.mealPlan.save(week, next),
+  // Each save carries the version last read, so a week changed in another tab
+  // or device is refused (a conflict) instead of overwritten.
+  const saver = useSaver(
+    (week: string, next: MealEntry[], version: number | undefined) =>
+      api.mealPlan.save(week, next, version),
   );
+  const { sync, resolve } = saver;
+  useEffect(() => {
+    if (planLoad.data) sync(weekIso, planLoad.data[0].version);
+  }, [planLoad.data, weekIso, sync]);
   const save = useCallback(
     (next: MealEntry[]) => {
       setEntries(next);
@@ -83,6 +90,17 @@ export default function MealPlanPage() {
     },
     [weekIso, saver.save],
   );
+
+  // Replaces what is on screen with the server's copy of this week.
+  const reload = useCallback(async () => {
+    const [plan, list] = await Promise.all([
+      api.mealPlan.get(weekIso),
+      api.shoppingList.get(weekIso),
+    ]);
+    setEntries(plan.entries || []);
+    setListItems(list.items || []);
+    resolve(weekIso, plan.version);
+  }, [weekIso, resolve]);
 
   function setWeekStartPref(dow: number) {
     setWeekStartDow(dow);
@@ -387,6 +405,8 @@ export default function MealPlanPage() {
         count={saver.unsaved}
         retrying={saver.retrying}
         onRetry={() => void saver.retry()}
+        conflict={saver.conflicts.includes(weekIso)}
+        onReload={reload}
       />
 
       {loading && (

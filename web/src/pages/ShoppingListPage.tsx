@@ -63,12 +63,27 @@ export default function ShoppingListPage() {
   // local state -- otherwise a stale echo silently reverts the tap the user just
   // made -- and keeps any save that failed, counted as unsaved, until it lands.
   const saver = useSaver(
-    (w: string, next: ShoppingItem[]) => api.shoppingList.save(w, next),
+    (w: string, next: ShoppingItem[], version: number | undefined) =>
+      api.shoppingList.save(w, next, version),
     // The server assigns categories, so sync back its version of the list.
     (w, res) => {
       if (w === weekRef.current && res.items) setItems(res.items);
     },
   );
+  // Each save carries the version last read or saved, so a list changed in
+  // another tab or device is refused (a conflict) instead of overwritten.
+  const { sync, resolve } = saver;
+  useEffect(() => {
+    if (list.data) sync(week, list.data.version);
+  }, [list.data, week, sync]);
+
+  // Replaces what is on screen with the server's copy of this week.
+  const reload = useCallback(async () => {
+    const res = await api.shoppingList.get(week);
+    setItems(res.items || []);
+    resolve(week, res.version);
+  }, [week, resolve]);
+
   const save = useCallback(
     (next: ShoppingItem[]) => {
       setItems(next);
@@ -81,19 +96,26 @@ export default function ShoppingListPage() {
     if (generating) return;
     setRefreshFailed(false);
     setGenerating(true);
+    let release: (() => void) | null = null;
     try {
       // Regenerating builds from what the server holds. If it is missing
       // changes, send them first and stop if that fails: otherwise the older
       // list on screen would be sent again later and replace the new one.
-      if (saver.unsaved > 0 && !(await saver.retry())) return;
+      if (!(await saver.retry())) return;
+      // Generating saves the week on the server. A save of the user's own
+      // meanwhile would be made on the old version and refused, so those wait.
+      release = await saver.hold(week);
+      if (!release) return;
       const before = saver.version();
       const res = await api.shoppingList.generate(week);
+      sync(week, res.version);
       // The user changed the list while this ran; their version is newer.
       if (saver.version() !== before) return;
       setItems(res.items || []);
     } catch {
       setRefreshFailed(true);
     } finally {
+      release?.();
       setGenerating(false);
     }
   }
@@ -254,6 +276,8 @@ export default function ShoppingListPage() {
         count={saver.unsaved}
         retrying={saver.retrying}
         onRetry={() => void saver.retry()}
+        conflict={saver.conflicts.includes(week)}
+        onReload={reload}
       />
       {refreshFailed && (
         <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">
