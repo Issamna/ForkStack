@@ -1,7 +1,7 @@
 import os
 
 import boto3
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from dependencies import get_current_user
 from models.shopping_list import ShoppingListIn, ShoppingListOut
@@ -102,11 +102,20 @@ def _generate_items(user_id: str, week: str, prev_items: list) -> list:
 
 @router.post("/generate", response_model=ShoppingListOut)
 def generate(week: str = WeekParam, user_id: str = Depends(get_current_user)):
-    prev, version = weeks.read(table, user_id, week, "items")
-    items = _generate_items(user_id, week, prev)
-    # Conditional on what was read: a tick saved meanwhile must not be lost.
-    version = weeks.write(table, user_id, week, "items", items, version)
-    return {"week": week, "items": items, "version": version}
+    # Conditional on what was read, so a tick saved meanwhile is not lost.
+    # On a collision (another save or generate landed first) read again and
+    # rebuild from that: regenerating is safe to repeat, so the caller never
+    # sees a conflict from it.
+    for attempt in range(3):
+        prev, version = weeks.read(table, user_id, week, "items")
+        items = _generate_items(user_id, week, prev)
+        try:
+            version = weeks.write(table, user_id, week, "items", items, version)
+        except HTTPException as e:
+            if e.status_code == 409 and attempt < 2:
+                continue
+            raise
+        return {"week": week, "items": items, "version": version}
 
 
 @router.get("", response_model=ShoppingListOut)

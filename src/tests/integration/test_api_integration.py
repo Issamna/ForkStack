@@ -538,3 +538,26 @@ class TestStructuredQuantities:
         rice = client.get("/recipes/old").json()["ingredients"][0]
         assert (rice["amount"], rice["unit"]) == (400, "g")
         assert backfill.backfill(table, apply=True) == 0
+
+
+class TestGenerateCollisions:
+    def test_generate_retries_when_another_write_lands_first(self, client):
+        from unittest.mock import patch
+
+        from services import shopping_list_service
+        from utils import weeks
+
+        real_write = weeks.write
+        calls = {"n": 0}
+
+        def write_after_a_rival(table, user_id, week, field, value, expected):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # Another tab's generate lands between this one's read and write.
+                real_write(table, user_id, week, field, [], None)
+            return real_write(table, user_id, week, field, value, expected)
+
+        with patch.object(shopping_list_service.weeks, "write", write_after_a_rival):
+            r = client.post("/shopping-list/generate?week=2026-08-03")
+        assert r.status_code == 200
+        assert calls["n"] == 2
