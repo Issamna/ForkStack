@@ -29,7 +29,7 @@ export default function LandingPage() {
             alt=""
             className="h-8 w-8 rounded-[7px]"
           />
-          <span className="wordmark">fork-stack</span>
+          <span className="wordmark">ForkStack</span>
         </div>
         <nav className="flex items-center gap-3 sm:gap-5">
           <a
@@ -60,7 +60,7 @@ export default function LandingPage() {
               The recipes you actually cook, in one place.
             </h1>
             <p className="mt-5 max-w-[470px] text-[17px] leading-[1.6] text-[#6E675E]">
-              fork-stack keeps your recipes, plans your week, and hands you the
+              ForkStack keeps your recipes, plans your week, and hands you the
               shopping list. No feed, no ads, no life story before the
               ingredients — just the food you make.
             </p>
@@ -93,7 +93,7 @@ export default function LandingPage() {
           <ProofCard
             eyebrow="Save"
             heading="Save it once, find it forever"
-            body="Paste a link and fork-stack pulls out the ingredients and the steps. Or type it in yourself. Add your own photo, or let us pick one."
+            body="Paste a link and ForkStack pulls out the ingredients and the steps. Or type it in yourself. Add your own photo, or let us pick one."
           >
             <div className="flex h-9 items-center rounded-pill border border-field bg-card px-3 text-[12px] text-placeholder">
               bbcgoodfood.com/recipes/…
@@ -202,7 +202,7 @@ export default function LandingPage() {
             className="h-6 w-6 rounded"
           />
           <span className="text-[13px] text-muted">
-            fork-stack — a minimal recipe book.
+            ForkStack — a minimal recipe book.
           </span>
         </div>
       </footer>
@@ -316,7 +316,7 @@ function ProductShot() {
           ))}
         </span>
         <span className="text-[11px] text-muted-2">
-          fork-stack — your cookbook
+          ForkStack — your cookbook
         </span>
       </div>
 
