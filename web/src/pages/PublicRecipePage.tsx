@@ -192,18 +192,34 @@ export default function PublicRecipePage({ sample = false }: { sample?: boolean 
           onServingsChange={setServings}
           meta={meta}
           credit={
-            source && (
+            sample ? (
               <p className="meta mt-1">
-                From{" "}
+                From The Boston Cooking-School Cook Book by Fannie Merritt
+                Farmer (1910). Public domain, via{" "}
                 <a
-                  href={source.href}
+                  href="https://www.gutenberg.org/ebooks/65061"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline hover:text-terracotta"
                 >
-                  {source.host}
+                  Project Gutenberg
                 </a>
+                .
               </p>
+            ) : (
+              source && (
+                <p className="meta mt-1">
+                  From{" "}
+                  <a
+                    href={source.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-terracotta"
+                  >
+                    {source.host}
+                  </a>
+                </p>
+              )
             )
           }
           actions={

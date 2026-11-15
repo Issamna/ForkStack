@@ -62,9 +62,8 @@ export default function PrivacyPage() {
         <Section title="Report a problem">
           <p>
             Report a problem, on the Account page, sends your message to the
-            project&apos;s issue tracker on GitHub. The issue records your
-            sign-in user id, not your name or email address. The tracker is
-            public, so anything you write there can be read by anyone.
+            project&apos;s private issue tracker on GitHub. The report
+            includes your sign-in user id, not your name or email address.
           </p>
         </Section>
 
@@ -72,8 +71,16 @@ export default function PrivacyPage() {
           <p>
             Delete everything, on the Account page, removes your recipes, your
             photos, your meal plans and your shopping lists, and the list of
-            public recipes you saved. Your sign-in account is deleted
-            separately, from the account settings under Profile &amp; sign-in.
+            public recipes you saved. It does not delete your sign-in
+            account. To remove everything, use Delete everything first, then
+            sign in again and delete your sign-in account from the account
+            settings under Profile &amp; sign-in. If you delete the sign-in
+            account first, your recipes stay stored and you can no longer
+            delete them yourself.
+          </p>
+          <p>
+            You can also ask for your data to be deleted through Report a
+            problem, and it will be.
           </p>
           <p>
             AWS keeps point-in-time backups of the database for up to 35 days,

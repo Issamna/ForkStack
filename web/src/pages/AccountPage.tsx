@@ -398,8 +398,11 @@ export default function AccountPage() {
               <p className="mt-1 text-[13px] text-textgray">
                 Permanently deletes your recipes, their photos, your meal plans
                 and your shopping lists, then signs you out. This cannot be
-                undone. It does not delete your sign-in account. Delete that
-                separately under Profile &amp; sign-in.
+                undone. It does not delete your sign-in account. To remove
+                everything, use Delete everything first, then sign in again and
+                delete your sign-in account under Profile &amp; sign-in. If you
+                delete the sign-in account first, your recipes stay stored and
+                you can no longer delete them yourself.
               </p>
               {!confirmDelete ? (
                 <button

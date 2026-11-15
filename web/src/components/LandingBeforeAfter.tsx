@@ -1,7 +1,7 @@
 import { sampleRecipe } from "../sample/recipe";
 
 /**
- * The same soup twice: on a made-up recipe blog, and as ForkStack shows it.
+ * The same recipe twice: on a made-up recipe blog, and as ForkStack shows it.
  * Static markup. The blog is invented and is not modelled on any real site.
  */
 
@@ -43,9 +43,7 @@ export default function LandingBeforeAfter() {
             <h3 className="font-serif text-[26px] font-semibold leading-tight text-primary">
               {r.title}
             </h3>
-            <p className="meta mt-1.5">
-              Serves {r.servings} · {r.total_time} min
-            </p>
+            <p className="meta mt-1.5">{r.ingredients.length} ingredients</p>
 
             <div className="mt-5 grid gap-6 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
               <div>
@@ -99,10 +97,10 @@ function BlogPage() {
         Our Kitchen Table
       </p>
       <h3 className="mt-2 text-[28px] font-semibold leading-tight text-primary">
-        The Cozy Red Lentil Soup My Whole Family Asks For Every Fall
+        The Soft Dinner Rolls My Whole Family Asks For Every Sunday
       </h3>
       <p className="mt-1 font-sans text-[12px] text-muted">
-        Posted in Soups · 14 comments
+        Posted in Bread · 14 comments
       </p>
       <span className="mt-3 inline-block rounded bg-[#3b3b3b] px-3 py-1.5 font-sans text-[12px] font-semibold text-white">
         Jump to recipe
@@ -111,23 +109,25 @@ function BlogPage() {
       <p className="mt-5 text-[15px] leading-[1.7]">
         Every year when the first cold morning arrives, I find myself standing
         in the kitchen in my oldest sweater, thinking about my grandmother&apos;s
-        house. She never wrote anything down, so I have spent a lot of autumns
-        trying to get close to the soup she made.
+        house. On Sundays the whole place smelled of warm bread, and a basket
+        of rolls sat on the table before anyone else was awake. She never wrote
+        anything down, so I have spent a lot of weekends trying to get close to
+        the rolls she made.
       </p>
       <p className="mt-3 text-[15px] leading-[1.7]">
-        This is not that soup. But it came out of those years of trying, and
-        somewhere along the way it became ours. If you have been reading this
-        blog for a while, you know that fall is the season I look forward to
-        most.
+        These are not those rolls. But they came out of those years of trying,
+        and somewhere along the way they became ours. If you have been reading
+        this blog for a while, you know that the first cold weeks of the
+        year are the ones I look forward to most.
       </p>
 
       <AdSlot />
 
       <p className="mt-5 text-[15px] leading-[1.7]">
-        A few notes before we start. Red lentils cook faster than brown or
-        green ones and fall apart as they simmer, which is what makes this soup
-        thick without any cream. I keep a jar of them next to the stove all
-        winter.
+        A few notes before we start. Yeast dough is more patient than people
+        think. It rises on its own schedule, and a cool kitchen only means a
+        longer wait. I keep a jar of yeast in the refrigerator all winter and a
+        wooden spoon that is older than my oldest child.
       </p>
 
       <div className="mt-5 rounded border border-[#D9D5CE] bg-[#F4F2EE] p-4 font-sans">
@@ -148,12 +148,12 @@ function BlogPage() {
       </div>
 
       <h4 className="mt-6 text-[19px] font-semibold text-primary">
-        Why this soup works
+        Why these rolls work
       </h4>
       <p className="mt-2 text-[15px] leading-[1.7]">
-        The cumin goes in with the garlic so it warms in the oil before the
-        liquid arrives. The lemon at the end is not optional. It lifts the
-        whole pot.
+        The butter goes into the warm milk so it melts before the yeast
+        arrives. Folding each round over on itself is what gives the rolls
+        their shape, and it is not optional.
       </p>
 
       <AdSlot />
@@ -161,7 +161,7 @@ function BlogPage() {
       <div className="mt-6 rounded border border-[#D9D5CE] p-4">
         <h4 className="text-[21px] font-semibold text-primary">{r.title}</h4>
         <p className="mt-1 font-sans text-[12px] text-muted">
-          Serves {r.servings} · {r.total_time} min
+          {r.ingredients.length} ingredients
         </p>
         <p className="mt-3 font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-muted-2">
           Ingredients

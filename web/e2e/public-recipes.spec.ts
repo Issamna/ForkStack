@@ -143,15 +143,19 @@ test.describe("signed out", () => {
   test("/sample and its cook mode work without an account", async ({ page }) => {
     await page.goto("/sample");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Red Lentil and Tomato Soup" }),
+      page.getByRole("heading", { level: 1, name: "Parker House Rolls" }),
     ).toBeVisible();
-    await expect(page.getByText("red lentils, rinsed")).toBeVisible();
+    await expect(page.getByText("scalded milk")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Project Gutenberg" })).toHaveAttribute(
+      "href",
+      "https://www.gutenberg.org/ebooks/65061",
+    );
     await expect(page.getByRole("button", { name: "Start free" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 
     await page.getByRole("link", { name: "Cook mode" }).click();
     await expect(page).toHaveURL(/\/sample\/cook(\?.*)?$/);
-    await expect(page.getByText(/^Step 1 of 4$/)).toBeVisible();
+    await expect(page.getByText(/^Step 1 of 5$/)).toBeVisible();
     await page.getByRole("link", { name: /Recipe/ }).first().click();
     await expect(page).toHaveURL(/\/sample$/);
   });

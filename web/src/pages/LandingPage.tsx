@@ -67,8 +67,8 @@ export default function LandingPage() {
         >
           <ProofCard
             eyebrow="Save"
-            heading="Save it once, find it forever"
-            body="Paste a link and ForkStack pulls out the ingredients and the steps. Or type it in yourself. Add your own photo, or let us pick one."
+            heading="Import a recipe from a link"
+            body="Paste a link and ForkStack keeps the ingredients and steps. You can also type a recipe in yourself and add your own photo."
           >
             <div className="flex h-9 items-center rounded-pill border border-field bg-card px-3 text-[12px] text-placeholder">
               ourkitchentable.example/recipes/…
@@ -85,8 +85,8 @@ export default function LandingPage() {
 
           <ProofCard
             eyebrow="Plan"
-            heading="Plan the week in a minute"
-            body="Drop recipes onto days. Cooking for four instead of two? Change the servings and everything scales with it."
+            heading="Plan meals by day"
+            body="Add recipes to the days of the week and set the servings for each one. The shopping list uses those servings."
           >
             <div className="grid grid-cols-4 gap-2">
               <MiniDay day="Mon" label="Pasta" tag="dinner" />
@@ -107,8 +107,8 @@ export default function LandingPage() {
 
           <ProofCard
             eyebrow="Shop"
-            heading="Shop without thinking"
-            body="One list from the whole week's plan — duplicate ingredients added together, everything sorted by aisle, ticked off as you go."
+            heading="One shopping list for the week"
+            body="ForkStack builds the list from your meal plan. The same ingredient is added up across recipes, items are grouped by aisle, and you tick them off as you shop."
           >
             <div className="eyebrow-terracotta">Produce</div>
             <ul className="mt-1.5 space-y-1.5">
@@ -127,22 +127,21 @@ export default function LandingPage() {
       <section className="mt-14 bg-primary px-5 py-16 text-center sm:px-10">
         <div className="mx-auto max-w-[820px]">
           <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-accent">
-            Deliberately small
+            What it is
           </p>
           <p className="mt-4 font-serif text-[26px] font-medium leading-[1.32] text-paper sm:text-[34px]">
-            Most recipe apps want to be a social network. This one is a place to
-            put recipes so you can find them again.
+            ForkStack is a place to keep your own recipes. There is no feed to
+            scroll and nothing to follow.
           </p>
           <p className="mt-5 text-[16px] leading-[1.65] text-[#C6CBD3]">
-            It stores what you save, keeps it yours, and gets out of the way —
-            the digital version of the index box on the counter, minus the
-            handwriting.
+            Recipes you save are private unless you choose to share a link to
+            one. You can export all of them whenever you want.
           </p>
           <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[13px] text-accent">
             <li>No feed</li>
             <li>No ads</li>
             <li>Private by default</li>
-            <li>Export your recipes</li>
+            <li>Export all your recipes</li>
           </ul>
         </div>
       </section>
@@ -150,10 +149,10 @@ export default function LandingPage() {
       {/* Closing ask */}
       <section className="px-5 py-16 text-center sm:px-10 sm:py-20">
         <h2 className="font-serif text-[30px] font-semibold text-primary sm:text-[44px]">
-          Stop losing recipes to browser tabs.
+          Keep your recipes in one place.
         </h2>
         <p className="mt-3 text-[16px] text-muted">
-          Save the first one in about a minute.
+          Sign up and paste a link to save your first recipe.
         </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <SignUpButton mode="modal" fallbackRedirectUrl={appUrl("/recipes")}>
