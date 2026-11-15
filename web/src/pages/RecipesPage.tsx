@@ -54,6 +54,7 @@ export default function RecipesPage() {
   const [planError, setPlanError] = useState<string | null>(null);
 
   const filterRef = useRef<HTMLInputElement>(null);
+  const [importUrl, setImportUrl] = useState("");
 
   useEffect(() => {
     api.mealPlan
@@ -265,6 +266,14 @@ export default function RecipesPage() {
     return hit ? { hit, total: names.length } : null;
   }, [selected, listItems]);
 
+  // Nothing to preview when the cookbook has no recipes at all.
+  const emptyCookbook =
+    !loading &&
+    !recipesLoad.error &&
+    scope === "mine" &&
+    !filter &&
+    visible.length === 0;
+
   const plannedCount = planEntries.filter((e) => !e.eat_out).length;
   const toBuy = listItems.filter((i) => !i.removed && !i.checked).length;
 
@@ -314,7 +323,11 @@ export default function RecipesPage() {
 
       <div className="mt-3.5 flex flex-col gap-4 lg:flex-row">
         {/* ---------------- Index column ---------------- */}
-        <section className="card-surface flex w-full flex-col overflow-hidden lg:w-[392px] lg:flex-shrink-0">
+        <section
+          className={`card-surface flex w-full flex-col overflow-hidden ${
+            emptyCookbook ? "" : "lg:w-[392px] lg:flex-shrink-0"
+          }`}
+        >
           <div className="border-b border-line-soft p-3">
             <div className="relative">
               <input
@@ -396,10 +409,39 @@ export default function RecipesPage() {
                       Your cookbook is empty
                     </p>
                     <p className="meta mb-4">
-                      Add your first recipe to get started.
+                      Paste the address of a recipe page to add your first one.
                     </p>
-                    <Link to="/recipes/new" className="pill-primary">
-                      Create recipe
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const url = importUrl.trim();
+                        if (url)
+                          navigate(
+                            `/recipes/new?import=1&url=${encodeURIComponent(url)}`,
+                          );
+                      }}
+                      className="mx-auto flex max-w-sm flex-col gap-2 sm:flex-row"
+                    >
+                      <input
+                        value={importUrl}
+                        onChange={(e) => setImportUrl(e.target.value)}
+                        placeholder="https://…"
+                        aria-label="Recipe URL"
+                        className="search-pill min-w-0"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!importUrl.trim()}
+                        className="pill-primary"
+                      >
+                        Import
+                      </button>
+                    </form>
+                    <Link
+                      to="/recipes/new"
+                      className="mt-3 inline-block text-[13px] text-muted underline hover:text-terracotta"
+                    >
+                      or type one in yourself
                     </Link>
                   </>
                 )}
@@ -447,21 +489,23 @@ export default function RecipesPage() {
         </section>
 
         {/* ---------------- Preview column (desktop) ---------------- */}
-        <section className="card-surface hidden min-w-0 flex-1 overflow-hidden lg:block">
-          {selected ? (
-            <PreviewPane
-              recipe={selected}
-              scale={scale}
-              setScale={setScale}
-              overlap={listOverlap}
-              onPlan={() => startPlanning(selected)}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center p-10">
-              <p className="meta">Select a recipe to preview it.</p>
-            </div>
-          )}
-        </section>
+        {!emptyCookbook && (
+          <section className="card-surface hidden min-w-0 flex-1 overflow-hidden lg:block">
+            {selected ? (
+              <PreviewPane
+                recipe={selected}
+                scale={scale}
+                setScale={setScale}
+                overlap={listOverlap}
+                onPlan={() => startPlanning(selected)}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center p-10">
+                <p className="meta">Select a recipe to preview it.</p>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {/* ---------------- Mobile bottom sheet ---------------- */}

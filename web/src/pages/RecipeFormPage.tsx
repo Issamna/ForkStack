@@ -71,7 +71,15 @@ export default function RecipeFormPage() {
   const [recipeUrl, setRecipeUrl] = useState("");
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [parseSummary, setParseSummary] = useState<string | null>(null);
+  // Result of the last import: a normal one, or a best guess to be checked.
+  const [importNote, setImportNote] = useState<{
+    guess: boolean;
+    text: string;
+  } | null>(null);
+  // An import waits here for an answer when the form already has content.
+  const [confirmingImport, setConfirmingImport] = useState(false);
+  // On the edit form the import card stays closed until it is asked for.
+  const [importOpen, setImportOpen] = useState(!id);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [recipeTags, setRecipeTags] = useState<string[]>([]);
@@ -129,10 +137,22 @@ export default function RecipeFormPage() {
     api.recipes.tags().then(setAvailableTags).catch(() => setAvailableTags([]));
   }, []);
 
-  // Import is part of the page now, not a modal; ?import=1 just focuses it.
+  // Import is part of the page now, not a modal. ?import=1 focuses it; with
+  // &url=... (the empty-cookbook box) it also starts the import. The form is
+  // empty on a new recipe, so there is nothing to confirm over.
+  const autoImported = useRef(false);
   useEffect(() => {
-    if (searchParams.get("import") === "1") urlRef.current?.focus();
-  }, [searchParams]);
+    if (editing || searchParams.get("import") !== "1") return;
+    const url = searchParams.get("url")?.trim();
+    if (!url) {
+      urlRef.current?.focus();
+      return;
+    }
+    if (autoImported.current) return;
+    autoImported.current = true;
+    setRecipeUrl(url);
+    runImport(url);
+  }, [searchParams, editing]);
 
   // The form is not shown until the recipe has loaded (see below): saving an
   // empty form over a recipe that failed to load would erase it.
@@ -233,13 +253,13 @@ export default function RecipeFormPage() {
     });
   }
 
-  function parseRecipeUrl() {
-    if (!recipeUrl) return;
+  function runImport(url: string) {
+    setConfirmingImport(false);
     setIsParsing(true);
     setParseError(null);
-    setParseSummary(null);
+    setImportNote(null);
     api.recipes
-      .parseUrl(recipeUrl)
+      .parseUrl(url)
       .then((data) => {
         setTitle(data.title);
         if (data.servings != null) setServings(data.servings);
@@ -252,10 +272,18 @@ export default function RecipeFormPage() {
           : [{ step_number: 1, text: "" }];
         setIngredients(ing);
         setInstructions(seedDurations(steps));
-        setParseSummary(
-          `Imported ${data.ingredients?.length ?? 0} ingredients and ${
-            data.instructions?.length ?? 0
-          } steps · check the quantities below`,
+        setImportNote(
+          data.source === "heuristic"
+            ? {
+                guess: true,
+                text: "This page has no recipe data, so this is a best guess at the ingredients and steps. Check every line before saving.",
+              }
+            : {
+                guess: false,
+                text: `Imported ${data.ingredients?.length ?? 0} ingredients and ${
+                  data.instructions?.length ?? 0
+                } steps · check the quantities below`,
+              },
         );
       })
       .catch((err: unknown) => {
@@ -268,9 +296,19 @@ export default function RecipeFormPage() {
       .finally(() => setIsParsing(false));
   }
 
+  /** Import replaces the title, ingredients and steps, so ask first if any exist. */
+  function startImport() {
+    const url = recipeUrl.trim();
+    if (!url) return;
+    if (formHasContent) setConfirmingImport(true);
+    else runImport(url);
+  }
+
   const cleanTitle = title.trim();
   const filledIngredients = ingredients.filter((i) => i.name.trim());
   const filledSteps = instructions.filter((s) => s.text.trim());
+  const formHasContent =
+    !!cleanTitle || filledIngredients.length > 0 || filledSteps.length > 0;
 
   function submit() {
     setFormError(null);
@@ -311,7 +349,9 @@ export default function RecipeFormPage() {
       ? api.recipes.update(id, payload)
       : api.recipes.create(payload)
     )
-      .then(() => navigate("/recipes"))
+      .then((saved) =>
+        navigate(editing ? "/recipes" : `/recipes/${saved.recipe_id}`),
+      )
       .catch(() => {
         setFormError("Couldn't save the recipe. Please try again.");
         setSaving(false);
@@ -729,36 +769,95 @@ export default function RecipeFormPage() {
         </div>
 
         {/* Rail */}
-        <aside className="w-full flex-shrink-0 space-y-3 xl:w-[300px]">
-          <div className="panel-dark p-4">
-            <h2 className="font-serif text-[19px] font-semibold">
-              Import from a URL
-            </h2>
-            <p className="mt-0.5 text-[12px] text-accent">
-              Paste a recipe page and we’ll pull out the parts.
-            </p>
-            <input
-              ref={urlRef}
-              value={recipeUrl}
-              onChange={(e) => setRecipeUrl(e.target.value)}
-              placeholder="https://…"
-              aria-label="Recipe URL"
-              className="mt-3 h-9 w-full rounded-pill border border-accent/35 bg-paper/[0.08] px-3.5 text-[13px] text-paper placeholder:text-paper/50 focus:outline-none focus:ring-2 focus:ring-accent"
-            />
-            <button
-              onClick={parseRecipeUrl}
-              disabled={isParsing || !recipeUrl.trim()}
-              className="pill-accent mt-2 w-full"
-            >
-              {isParsing ? "Importing…" : "Import"}
-            </button>
-            {parseSummary && (
-              <p className="mt-2 text-[12px] text-accent">✓ {parseSummary}</p>
-            )}
-            {parseError && (
-              <p className="mt-2 text-[12px] text-white">! {parseError}</p>
-            )}
-          </div>
+        {/* Below xl the rail dissolves into the page so that only the import
+            card moves above the editor; the other cards stay below it. */}
+        <aside className="contents xl:block xl:w-[300px] xl:flex-shrink-0 xl:space-y-3">
+          {importOpen ? (
+            <div className="panel-dark order-first p-4 xl:order-none">
+              <h2 className="font-serif text-[19px] font-semibold">
+                Import from a URL
+              </h2>
+              <p className="mt-0.5 text-[12px] text-accent">
+                Paste a recipe page and we’ll pull out the parts.
+              </p>
+              <input
+                ref={urlRef}
+                value={recipeUrl}
+                onChange={(e) => {
+                  setRecipeUrl(e.target.value);
+                  setConfirmingImport(false);
+                }}
+                placeholder="https://…"
+                aria-label="Recipe URL"
+                className="mt-3 h-9 w-full rounded-pill border border-accent/35 bg-paper/[0.08] px-3.5 text-[13px] text-paper placeholder:text-paper/50 focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              {confirmingImport ? (
+                <div
+                  role="alertdialog"
+                  aria-label="Replace the recipe so far?"
+                  className="mt-2"
+                >
+                  <p className="text-[12px] text-paper">
+                    Importing replaces the title, ingredients and steps you have
+                    now. Replace them?
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      onClick={() => runImport(recipeUrl.trim())}
+                      className="pill-accent flex-1"
+                    >
+                      Replace
+                    </button>
+                    <button
+                      onClick={() => setConfirmingImport(false)}
+                      className="pill-outline flex-1"
+                    >
+                      Keep mine
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={startImport}
+                  disabled={isParsing || !recipeUrl.trim()}
+                  className="pill-accent mt-2 w-full"
+                >
+                  {isParsing ? "Importing…" : "Import"}
+                </button>
+              )}
+              {importNote &&
+                (importNote.guess ? (
+                  <p
+                    role="status"
+                    className="mt-2 rounded-tile bg-terracotta-tint px-3 py-2 text-[12px] text-primary"
+                  >
+                    <span className="font-bold">! </span>
+                    {importNote.text}
+                  </p>
+                ) : (
+                  <p role="status" className="mt-2 text-[12px] text-accent">
+                    ✓ {importNote.text}
+                  </p>
+                ))}
+              {parseError && (
+                <p role="alert" className="mt-2 text-[12px] text-white">
+                  ! {parseError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="card-surface order-first p-4 xl:order-none">
+              <p className="meta">
+                Importing again replaces the title, ingredients and steps.
+              </p>
+              <button
+                onClick={() => setImportOpen(true)}
+                className="pill-outline mt-2 w-full"
+              >
+                Replace from a URL
+              </button>
+            </div>
+          )}
 
           <div className="card-surface p-4">
             <h2 className="font-serif text-[19px] font-semibold text-primary">

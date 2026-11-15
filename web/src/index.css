@@ -22,7 +22,8 @@ body {
   }
 
   .app-header {
-    @apply flex h-[60px] items-center gap-4 border-b border-line bg-paper px-4 sm:px-[22px];
+    /* Below md the nav drops to its own row; one row clips "Shopping list". */
+    @apply flex min-h-[60px] flex-wrap items-center gap-x-4 border-b border-line bg-paper px-4 py-2 sm:px-[22px] md:h-[60px] md:flex-nowrap md:py-0;
   }
   .wordmark {
     @apply text-[18px] font-bold tracking-[-0.02em] text-primary;

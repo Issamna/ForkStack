@@ -1,5 +1,6 @@
 import type {
   MealEntry,
+  ParsedRecipe,
   PhotoUpload,
   Recipe,
   ShoppingItem,
@@ -62,7 +63,7 @@ export const api = {
     remove: (id: string) =>
       req<void>(`/recipes/${id}`, { method: "DELETE" }),
     parseUrl: (url: string) =>
-      req<Omit<Recipe, "recipe_id" | "owner_id">>("/recipes/parse-url", {
+      req<ParsedRecipe>("/recipes/parse-url", {
         method: "POST",
         body: JSON.stringify({ url }),
       }),

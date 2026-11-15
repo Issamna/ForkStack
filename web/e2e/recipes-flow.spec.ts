@@ -74,7 +74,9 @@ test.describe("creating a recipe", () => {
 
     await page.getByRole("button", { name: "Save recipe" }).click();
 
-    await expect(page).toHaveURL(/\/recipes$/);
+    // Saving a new recipe opens it; the library is one step back.
+    await expect(page).toHaveURL(/\/recipes\/[^/]+$/);
+    await page.goto("/recipes");
     await page.getByLabel("Filter recipes").fill(title);
     await expect(page.locator("button.index-row").first()).toContainText("E2E Test Loaf");
   });

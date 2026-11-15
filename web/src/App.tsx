@@ -30,7 +30,7 @@ export default function Layout() {
           <span className="wordmark hidden sm:inline">fork-stack</span>
         </Link>
 
-        <nav className="flex min-w-0 items-center gap-4 overflow-x-auto sm:gap-5">
+        <nav className="order-last flex w-full min-w-0 items-center gap-5 overflow-x-auto pt-1 md:order-none md:w-auto md:pt-0">
           {NAV.map((item) => (
             <NavLink
               key={item.to}
@@ -49,9 +49,10 @@ export default function Layout() {
             <>
               <Link
                 to="/recipes/new?import=1"
-                className="pill-outline hidden md:inline-flex"
+                className="pill-outline"
               >
-                Import from URL
+                <span className="md:hidden">Import</span>
+                <span className="hidden md:inline">Import from URL</span>
               </Link>
               {/* Full label on desktop, 44px icon target on a phone. */}
               <Link to="/recipes/new" className="pill-primary hidden sm:inline-flex">
