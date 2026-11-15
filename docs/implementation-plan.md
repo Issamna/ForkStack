@@ -311,6 +311,14 @@ Done when: a recipe from a site that returns 403 to the server can be imported w
 - **Cut:** the `/ingredients` router and table if nothing uses them (`web/src/lib/api.ts` has no calls; the table is `RETAIN`, so removing it from the stack leaves the data in AWS — tell the owner), and the unused `api.recipes.search` client call (`api.ts:55-56`).
 - **Aisle rules:** in the seeded list, lemon juice was under Beverages and rigatoni under Other. Review `src/utils/categories.py` against a real week's list and add tests for the fixes.
 
+## Decisions recorded 2026-11-15 (end of session)
+
+- **Households (phase 13): put off.** The design in `docs/households-design.md` stays as a proposal; its four questions are unanswered.
+- **Domain and Clerk production (phase 11): put off.** The site stays on Clerk's development instance, served from CloudFront without a custom domain.
+- **Deleting a sign-in account:** users run Delete everything first, then delete the sign-in account under Profile & sign-in (the Account and Privacy pages say this in that order). Requests through Report a problem are honoured. The owner checks that the Clerk dashboard allows users to delete their own accounts.
+- **Sample recipe:** Parker House Rolls from Fannie Merritt Farmer's *The Boston Cooking-School Cook Book* (1910 revised edition, Project Gutenberg ebook 65061, public domain), text as printed.
+- **Rate limiting:** none beyond the existing stage throttle (see phase 8).
+
 ## Phase 11: Domain and Clerk production
 
 Needs D6. The owner must register the domain and create the Clerk production instance; an agent cannot do either.

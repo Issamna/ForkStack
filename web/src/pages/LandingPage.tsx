@@ -134,8 +134,9 @@ export default function LandingPage() {
             scroll and nothing to follow.
           </p>
           <p className="mt-5 text-[16px] leading-[1.65] text-[#C6CBD3]">
-            Recipes you save are private unless you choose to share a link to
-            one. You can export all of them whenever you want.
+            Your recipes are private unless you make one public. Anyone can
+            then see it, without an account. You can export your recipes
+            whenever you want.
           </p>
           <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[13px] text-accent">
             <li>No feed</li>
