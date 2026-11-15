@@ -6,6 +6,8 @@
  * scaling "a pinch" by 2 is worse than leaving it alone.
  */
 
+import type { Ingredient } from "./types";
+
 const UNICODE_FRACTIONS: Record<string, number> = {
   "¼": 0.25,
   "½": 0.5,
@@ -112,6 +114,21 @@ export function scaleQuantity(quantity: string, factor: number): string {
   if (low === null) return quantity;
   const scaled = formatQuantity(low * factor);
   return high === null ? scaled : `${scaled}-${formatQuantity(high * factor)}`;
+}
+
+/**
+ * An ingredient's quantity for display at a scale. Prefers the numbers the
+ * server stored (`amount`, `amount_max`); falls back to the typed text when
+ * there are none. At factor 1 the typed text is shown as written.
+ */
+export function scaledIngredientQuantity(
+  ingredient: Pick<Ingredient, "quantity" | "amount" | "amount_max">,
+  factor: number,
+): string {
+  const { quantity, amount, amount_max } = ingredient;
+  if (factor === 1 || amount == null) return scaleQuantity(quantity, factor);
+  const low = formatQuantity(amount * factor);
+  return amount_max == null ? low : `${low}-${formatQuantity(amount_max * factor)}`;
 }
 
 /**

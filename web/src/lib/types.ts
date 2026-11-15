@@ -2,6 +2,15 @@ export interface Ingredient {
   name: string;
   quantity: string;
   measurement_type: string;
+  /**
+   * Derived by the server from `quantity` and `measurement_type` on every save,
+   * so the form never sends them. `amount_max` is set only for ranges; `unit` is
+   * one of the server's known units, or "" when the typed unit isn't recognised.
+   * Absent or null on a recipe that has not been saved since they were added.
+   */
+  amount?: number | null;
+  amount_max?: number | null;
+  unit?: string | null;
 }
 
 export interface InstructionStep {

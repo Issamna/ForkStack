@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import ServingsStepper from "./ServingsStepper";
 import { recipeImage } from "../lib/imageHelper";
-import { scaleQuantity, servingsFactor } from "../lib/quantity";
+import { scaledIngredientQuantity, servingsFactor } from "../lib/quantity";
 import type { PublicRecipe } from "../lib/types";
 
 /** The host of a recipe's source address, or null if it isn't a valid URL. */
@@ -151,7 +151,7 @@ export default function RecipeView({
                     }`}
                   >
                     <span className="font-semibold text-primary">
-                      {scaleQuantity(ing.quantity, factor)}{" "}
+                      {scaledIngredientQuantity(ing, factor)}{" "}
                       {ing.measurement_type}
                     </span>{" "}
                     {ing.name}

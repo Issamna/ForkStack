@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "./Modal";
-import { scaleQuantity, servingsFactor } from "../lib/quantity";
+import { scaledIngredientQuantity, servingsFactor } from "../lib/quantity";
 import type { Ingredient, PublicRecipe } from "../lib/types";
 import { suggestIngredientsForStep } from "../lib/steps";
 import { formatClock, formatDuration, parseDuration } from "../lib/duration";
@@ -35,7 +35,7 @@ function IngredientList({
             }`}
           >
             <span className="font-semibold">
-              {scaleQuantity(ing.quantity, factor)} {ing.measurement_type}
+              {scaledIngredientQuantity(ing, factor)} {ing.measurement_type}
             </span>{" "}
             {ing.name}
             {used && <span className="sr-only"> (used in this step)</span>}
@@ -166,7 +166,7 @@ export default function CookView({
                 {forThisStep.map((i, n) => (
                   <li key={n} className="text-[14px]">
                     <span className="font-semibold">
-                      {scaleQuantity(i.quantity, factor)} {i.measurement_type}
+                      {scaledIngredientQuantity(i, factor)} {i.measurement_type}
                     </span>{" "}
                     {i.name}
                   </li>

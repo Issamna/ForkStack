@@ -44,10 +44,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
 
       # Install exactly what web/package-lock.json pins.
       - run: npm ci
       - run: npm run typecheck
+
+      # The API types are generated from the backend's schema. A model change
+      # that was not followed by `npm run types:api` fails here.
+      - name: Install backend dependencies
+        working-directory: .
+        run: pip install -r src/requirements.txt
+      - name: Check api-schema.d.ts is current
+        run: |
+          npm run types:api
+          if ! git diff --exit-code src/lib/api-schema.d.ts; then
+            echo "api-schema.d.ts is out of date: run npm run types:api in web/ and commit it"
+            exit 1
+          fi
 
       # Build with the production base path and env, matching what deploys.
       - run: npm run build
