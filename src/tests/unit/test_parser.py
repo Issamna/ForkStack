@@ -1,7 +1,5 @@
 import pytest
-from fastapi import HTTPException
-
-from utils.parser import _is_disallowed_ip, assert_safe_url, parse_ingredient
+from utils.parser import ImportFailed, _is_disallowed_ip, assert_safe_url, parse_ingredient
 
 
 class TestParseIngredient:
@@ -56,7 +54,7 @@ class TestSsrfGuard:
         ],
     )
     def test_disallowed_urls_rejected(self, url):
-        with pytest.raises(HTTPException):
+        with pytest.raises(ImportFailed):
             assert_safe_url(url)
 
     @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
 import base64
 import boto3
+import logging
 import os
 import re
 import uuid
@@ -7,12 +8,13 @@ import uuid
 from boto3.dynamodb.conditions import Key
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List
+from urllib.parse import urlparse
 
 from dependencies import get_current_user
 from models.recipe import PhotoUploadIn, PhotoUploadOut, RecipeIn, RecipeOut, URLIn
 from utils import photos
 from utils.db import scan_all
-from utils.parser import recipe_scraper
+from utils.parser import ImportFailed, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
 
@@ -172,11 +174,23 @@ def delete(recipe_id: str, current_user_id: str = Depends(get_current_user)):
     return {"message": "Recipe deleted"}
 
 
+logger = logging.getLogger(__name__)
+
+
 @router.post("/parse-url")
 def parse_recipe_url(data: URLIn, current_user_id: str = Depends(get_current_user)):
+    # Log the domain only (never the full URL or the user) so import failures
+    # can be counted per site.
+    domain = (urlparse(data.url).hostname or "").lower()
     try:
-        return recipe_scraper(data.url)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse recipe: {str(e)}")
+        result = recipe_scraper(data.url)
+    except ImportFailed as e:
+        logger.info("import domain=%s outcome=%s", domain, e.reason)
+        raise HTTPException(status_code=e.status, detail=e.detail)
+    except Exception:
+        logger.exception("import domain=%s outcome=error", domain)
+        raise HTTPException(
+            status_code=400, detail="Couldn't read a recipe from that page."
+        )
+    logger.info("import domain=%s outcome=%s", domain, result["source"])
+    return result

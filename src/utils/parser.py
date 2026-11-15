@@ -3,17 +3,37 @@ import ipaddress
 import re
 import socket
 import threading
+import time
 from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-from fastapi import HTTPException
 from recipe_scrapers import scrape_html
 
 from utils.quantity import parse_servings
 
 # Cap the fetched body so a huge/hostile page can't exhaust Lambda memory.
 _MAX_HTML_BYTES = 3_000_000
+
+# Whole-fetch budget across every redirect hop and the body read. requests'
+# timeout is per socket operation, so without this a slow site could hold the
+# Lambda past API Gateway's 29-second cap and the user would get a bare 504.
+FETCH_DEADLINE_SECONDS = 20
+
+
+class ImportFailed(Exception):
+    """A URL import that can't go ahead, with the message to show the user.
+
+    Kept free of FastAPI so the parser can be used outside a request; the
+    route maps it to an HTTP response.
+    """
+
+    def __init__(self, status: int, detail: str, reason: str):
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+        # Short machine-readable outcome for logs ("blocked", "not_found", ...).
+        self.reason = reason
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -79,21 +99,21 @@ def assert_safe_url(url: str) -> str:
     """
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
-        raise HTTPException(status_code=400, detail="Only http(s) URLs are allowed")
+        raise ImportFailed(400, "Only http(s) URLs are allowed", "bad_url")
 
     host = parsed.hostname
     if not host:
-        raise HTTPException(status_code=400, detail="Invalid URL host")
+        raise ImportFailed(400, "Invalid URL host", "bad_url")
 
     try:
         addr_infos = socket.getaddrinfo(host, None)
     except socket.gaierror:
-        raise HTTPException(status_code=400, detail="Could not resolve host")
+        raise ImportFailed(400, "Could not resolve host", "dns")
 
     for info in addr_infos:
         if _is_disallowed_ip(info[4][0]):
-            raise HTTPException(
-                status_code=400, detail="URL resolves to a disallowed address"
+            raise ImportFailed(
+                400, "URL resolves to a disallowed address", "disallowed_address"
             )
     return addr_infos[0][4][0]
 
@@ -121,18 +141,24 @@ def _pin_host(host: str, ip: str):
             socket.getaddrinfo = real_getaddrinfo
 
 
-def _read_capped(resp) -> str:
+def _too_slow() -> ImportFailed:
+    return ImportFailed(504, "That site took too long to respond.", "timeout")
+
+
+def _read_capped(resp, deadline: float) -> str:
     """Read the body up to _MAX_HTML_BYTES, rejecting non-HTML and oversized
     responses so parse-url can't be used to pull huge/binary files into memory."""
     ctype = resp.headers.get("Content-Type", "").lower()
     if ctype and "html" not in ctype and "text" not in ctype:
-        raise HTTPException(status_code=422, detail="That URL isn't a web page.")
+        raise ImportFailed(422, "That URL isn't a web page.", "not_html")
 
     chunks, total = [], 0
     for chunk in resp.iter_content(chunk_size=16384):
         total += len(chunk)
         if total > _MAX_HTML_BYTES:
-            raise HTTPException(status_code=422, detail="That page is too large to import.")
+            raise ImportFailed(422, "That page is too large to import.", "too_large")
+        if time.monotonic() > deadline:
+            raise _too_slow()
         chunks.append(chunk)
     return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
 
@@ -140,9 +166,14 @@ def _read_capped(resp) -> str:
 def _fetch_html(url: str, max_redirects: int = 4) -> str:
     """Fetch a page, validating every URL (including each redirect hop) so the
     SSRF guard can't be bypassed via a redirect to an internal address, and
-    pinning each connection to the validated IP to prevent DNS rebinding."""
+    pinning each connection to the validated IP to prevent DNS rebinding.
+    The whole fetch must finish within FETCH_DEADLINE_SECONDS."""
+    deadline = time.monotonic() + FETCH_DEADLINE_SECONDS
     current = url
     for _ in range(max_redirects + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _too_slow()
         ip = assert_safe_url(current)
         host = urlparse(current).hostname
         try:
@@ -150,31 +181,35 @@ def _fetch_html(url: str, max_redirects: int = 4) -> str:
                 resp = requests.get(
                     current,
                     headers={"User-Agent": USER_AGENT},
-                    timeout=15,
+                    timeout=min(15, remaining),
                     allow_redirects=False,
                     stream=True,
                 )
+        except requests.Timeout:
+            raise _too_slow()
         except requests.RequestException:
-            raise HTTPException(status_code=400, detail="Couldn't reach that site.")
+            raise ImportFailed(400, "Couldn't reach that site.", "unreachable")
 
         if resp.is_redirect and resp.headers.get("Location"):
             current = urljoin(current, resp.headers["Location"])
             continue
 
         if resp.status_code in (401, 403, 406, 429):
-            raise HTTPException(
-                status_code=422,
-                detail="This site blocked the automatic import. You may need to add the recipe manually.",
+            raise ImportFailed(
+                422,
+                "This site blocked the automatic import. You may need to add the recipe manually.",
+                "blocked",
             )
         if resp.status_code in (404, 410):
-            raise HTTPException(status_code=404, detail="That page couldn't be found.")
+            raise ImportFailed(404, "That page couldn't be found.", "not_found")
         if resp.status_code >= 400:
-            raise HTTPException(
-                status_code=502,
-                detail=f"The site returned an error (HTTP {resp.status_code}).",
+            raise ImportFailed(
+                502,
+                f"The site returned an error (HTTP {resp.status_code}).",
+                "site_error",
             )
-        return _read_capped(resp)
-    raise HTTPException(status_code=400, detail="Too many redirects.")
+        return _read_capped(resp, deadline)
+    raise ImportFailed(400, "Too many redirects.", "redirects")
 
 
 def parse_ingredient(text: str):
@@ -213,27 +248,35 @@ def parse_ingredient(text: str):
     }
 
 
-def recipe_scraper(url: str):
-    """Import a recipe from a URL.
+def fetch(url: str) -> str:
+    """Fetch a page's HTML with every SSRF protection in _fetch_html."""
+    assert_safe_url(url)
+    return _fetch_html(url)
+
+
+def parse(html: str, url: str) -> dict:
+    """Read a recipe out of a page's HTML. No network access.
 
     Primary path: recipe-scrapers in wild mode, which uses a site-specific
     scraper when available and otherwise reads schema.org/Recipe metadata
     (present on the large majority of recipe blogs). Falls back to a heuristic
-    HTML scrape only when no structured recipe data exists.
+    HTML scrape only when no structured recipe data exists. ``source`` says
+    which path produced the result, so the UI can tell the user how much to
+    trust it.
     """
-    assert_safe_url(url)
-    html = _fetch_html(url)
-
     structured = _from_structured(html, url)
     if structured and structured["ingredients"]:
-        return structured
+        return {**structured, "source": "structured"}
 
     fallback = bs4_scraper(html)
     if not fallback["ingredients"]:
-        raise HTTPException(
-            status_code=422, detail="Couldn't find a recipe on that page."
-        )
-    return fallback
+        raise ImportFailed(422, "Couldn't find a recipe on that page.", "no_recipe")
+    return {**fallback, "source": "heuristic"}
+
+
+def recipe_scraper(url: str) -> dict:
+    """Import a recipe from a URL: fetch, then parse."""
+    return parse(fetch(url), url)
 
 
 def _from_structured(html: str, url: str):
