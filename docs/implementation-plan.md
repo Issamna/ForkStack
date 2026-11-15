@@ -21,18 +21,20 @@ Ask before starting the task that depends on each. Do not guess.
 
 | # | Decision | Blocks |
 |---|---|---|
-| D1 | Landing headline. Starting options are listed under task 5.1. | 5.1 |
+| D1 | Landing headline. **Answered 2026-11-15: "Save recipes from any site, plan your week, and shop from one list."** | 5.1 |
 | D2 | Commit `web/package-lock.json`? **Answered 2026-11-14: yes; CI and deploy use `npm ci`.** | 1.4 |
 | D3 | Track `.ergo/` in git, or keep it local? **Answered 2026-11-14: keep it local (gitignored).** | 0.2 |
-| D4 | Which analytics tool, if any. Must be privacy-respecting and need no cookie banner. | 6.3 |
-| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? | 8 |
+| D4 | Which analytics tool, if any. **Answered 2026-11-15: none for now; skip 6.3.** | 6.3 |
+| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? **Answered 2026-11-15: show everything, credit and link the source, `noindex`. Recipes currently marked shareable each get a share link. Rate limiting: the global throttle for now; per-client limiting is an open item before deploy.** | 8 |
 | D6 | Domain name, and who registers it. Needed for a Clerk production instance. | 11 |
-| D7 | What the footer says about who runs the site, and a contact address. | 5.4 |
+| D7 | What the footer says about who runs the site, and a contact address. **Answered 2026-11-15: "A personal project", no name; contact through the existing Report a problem form.** | 5.4 |
 | D9 | Add this repo's real checks to the Ergo pipeline? **Answered 2026-11-14: yes, all five in the table under task 0.5. Done; pytest runs from `.venv`.** | 0.5 |
 | D10 | Commit `design_handoff_forkstack_redesign/` or add it to `.gitignore`? **Answered 2026-11-14: gitignore it.** | 0.2 |
-| D8 | Visual direction for every new screen or state. The owner's rule is that the look is agreed before anything visual is built. The mockups show structure and wording only. | 2, 3, 4, 5, 8 |
+| D8 | Visual direction for every new screen or state. **Answered 2026-11-15: match the current app (palette and shared classes in the `ui-conventions` skill), no new look; screenshot each phase for the owner to review.** Name spelling (5.5): **ForkStack**. | 2, 3, 4, 5, 8 |
 
 ## Rules for this repo
+
+- **2026-11-15: the owner said not to push anything to production.** Commit locally, one branch per phase, stacked on the previous phase. No pushes, no PRs, no deploys, no migrations run against AWS.
 
 - **`main` is production.** A push to `main` deploys the backend and the frontend. Never push to it. One branch and one PR per task group below: `git checkout main && git pull && git checkout -b <type>/<name>`. Types: `feat/`, `fix/`, `chore/`.
 - **Commit and push only when the owner asks.** Before any push, run the `ship` skill. Never skip the checks, and never make one pass by weakening it (no `eslint-disable`, `@ts-ignore`, `.skip`, deleted tests, or loosened settings).
