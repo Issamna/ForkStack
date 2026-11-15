@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForkStack implementation plan</title><style>
+:root{--paper:#FBF7EF;--primary:#2E4057;--body:#3f3f3f;--terracotta:#C0563A;--tint:#F6EDE3;--line:#EDE4D5;--muted:#6f685c;--sagebg:#EDF0E6;--sageline:#DCE2CE;--sage:#3f4a36}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--body);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;max-width:1120px;margin:0 auto;padding:32px 20px 100px}
+nav.toc{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:14px}
+nav.toc a{color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:6px;border-left:2px solid transparent}
+nav.toc a:hover{color:var(--primary);background:var(--tint)}
+main{min-width:0;max-width:760px}
+@media(max-width:860px){.layout{grid-template-columns:1fr;gap:12px}nav.toc{position:static;flex-direction:row;flex-wrap:wrap}nav.toc a{border:1px solid var(--line);background:#fff;border-radius:16px;padding:3px 10px}}
+h1{font:600 34px/1.15 Georgia,serif;color:var(--primary);margin:0 0 10px}
+h2{font:600 26px/1.2 Georgia,serif;color:var(--primary);margin:0 0 12px;padding-top:8px}
+h3{font:700 13px/1.3 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--terracotta);margin:30px 0 10px}
+section{margin-top:56px;scroll-margin-top:16px}
+p{margin:0 0 14px}
+p.pre{font-size:14px;color:var(--muted)}
+a{color:var(--terracotta)}
+code{font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);background:#f1eadc;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+strong{color:var(--primary)}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:5px 0}
+.glance{margin-top:24px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+.glance h2{padding-top:0}
+.big{font-size:19px;line-height:1.5;color:var(--primary)}
+p.verdict{background:var(--primary);color:#f3efe6;border-radius:12px;padding:16px 20px}
+p.verdict strong{color:#fff}
+ol.issues{list-style:none;padding:0;counter-reset:n}
+ol.issues>li{counter-increment:n;position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px 10px 58px;margin:10px 0}
+ol.issues>li::before{content:counter(n);position:absolute;left:16px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--tint);color:var(--terracotta);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+ol.issues .lead{font-weight:600;color:var(--primary);margin-bottom:4px}
+ol.issues .lead strong{font-weight:600}
+ol.issues p{margin:0 0 6px}
+ol.issues ul{font-size:15.5px;margin:4px 0 6px}
+ol.changes>li{margin:9px 0}
+.seen{display:inline-block;font:600 11.5px system-ui,sans-serif;background:var(--sagebg);border:1px solid var(--sageline);color:var(--sage);border-radius:10px;padding:1px 8px;vertical-align:middle;white-space:nowrap}
+.tablewrap{overflow-x:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:#fdfaf5}
+tr:last-child td{border-bottom:0}
+pre.codeblock{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;margin:0 0 16px;color:#333}
+@media print{nav.toc{display:none}.layout{display:block}}
+</style></head>
+<body><div class="layout"><nav class="toc"><a href="#what-the-owner-has-decided">What the owner has decided</a><a href="#decisions-still-needed-from-the-owner">Decisions still needed from the owner</a><a href="#rules-for-this-repo">Rules for this repo</a><a href="#running-it-locally">Running it locally</a><a href="#state-of-the-repo-on-2026-11-14">State of the repo on 2026-11-14</a><a href="#order-of-work">Order of work</a><a href="#phase-0-housekeeping">Phase 0: Housekeeping</a><a href="#phase-1-safety-fixes">Phase 1: Safety fixes</a><a href="#phase-2-failed-loads-and-saves-are-shown">Phase 2: Failed loads and saves are shown</a><a href="#phase-3-import-honest-results-and-easier-to-reach">Phase 3: Import, honest results and easier to reach</a><a href="#phase-4-recipe-to-plan-to-cooking">Phase 4: Recipe to plan to cooking</a><a href="#phase-5-landing-page-and-link-preview">Phase 5: Landing page and link preview</a><a href="#phase-6-logging-alarms-usage-numbers">Phase 6: Logging, alarms, usage numbers</a><a href="#phase-7-recipes-indexed-by-owner">Phase 7: Recipes indexed by owner</a><a href="#phase-8-share-links-in-place-of-discover">Phase 8: Share links in place of Discover</a><a href="#phase-9-more-ways-to-import">Phase 9: More ways to import</a><a href="#phase-10-search-file-import-cuts">Phase 10: Search, file import, cuts</a><a href="#phase-11-domain-and-clerk-production">Phase 11: Domain and Clerk production</a><a href="#phase-12-plan-and-list-stored-per-week">Phase 12: Plan and list stored per week</a><a href="#phase-13-households">Phase 13: Households</a><a href="#phase-14-shopping-list-and-open-recipe-offline">Phase 14: Shopping list and open recipe offline</a><a href="#phase-15-structured-ingredients-and-generated-types">Phase 15: Structured ingredients and generated types</a><a href="#the-ergo-pipeline">The Ergo pipeline</a><a href="#how-to-use-subagents">How to use subagents</a><a href="#prompt-for-the-next-agent">Prompt for the next agent</a><a href="#not-verified-in-the-review">Not verified in the review</a><a href="#for-every-pull-request">For every pull request</a></nav><main>
+<h1>ForkStack implementation plan</h1>
+<p class="pre">Written 2026-11-14 for an agent picking this up with no prior context. It turns the review into ordered work. Read this file first. Open <code>docs/forkstack-review.md</code> for the evidence behind a task and <code>docs/review-mockups.html</code> for the pictures.</p>
+
+<section id="what-the-owner-has-decided"><h2>What the owner has decided</h2>
+<p>The owner read the review and the mockups and approved every recommendation, with four changes, all to the landing page (mockup 1):</p>
+<ol class="changes">
+<li><strong>Eyebrow:</strong> use "A simple recipe book". This replaces the proposed "Recipes without the blog post". (This is my reading of the note "I like A simple recipe Book instead." If the owner meant the headline, they will say so when choosing in decision D1.)</li>
+<li><strong>Headline: not agreed.</strong> The proposed "Paste a link to any recipe and get just the ingredients and steps." covers only the best feature. The owner wants to brainstorm a better one. See decision D1. Do not build the hero until it is chosen.</li>
+<li><strong>Remove the line under the buttons</strong> ("It is free, has no ads, and has no limit on how many recipes you save."). The owner finds it tries too hard. Do not replace it with another claim line.</li>
+<li><strong>The before-and-after uses a made-up blog page</strong>, not a real one, so no real site is named. Build it as a plain, believable recipe-blog layout. Do not label it with a real site's name or invent statistics about it.</li>
+</ol>
+<p>Recorded for later, <strong>not to be built now</strong>: after the landing page is redone, a three.js piece under the hero showing the features, possibly an AI-made video.</p>
+<p>Where this plan and mockup 1 disagree, this plan wins. The mockup file was left unchanged so the owner's saved notes stay attached to the right items.</p>
+</section>
+<section id="decisions-still-needed-from-the-owner"><h2>Decisions still needed from the owner</h2>
+<p>Ask before starting the task that depends on each. Do not guess.</p>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Decision</th><th>Blocks</th></tr></thead><tbody>
+<tr><td>D1</td><td>Landing headline. Starting options are listed under task 5.1.</td><td>5.1</td></tr>
+<tr><td>D2</td><td>Commit <code>web/package-lock.json</code>? The repo ignores lockfiles on purpose today (<code>.github/workflows/ci.yml:48</code>). The review recommends committing it; confirm before changing <code>.gitignore</code> and CI.</td><td>1.4</td></tr>
+<tr><td>D3</td><td>Track <code>.ergo/</code> in git, or keep it local?</td><td>0.2</td></tr>
+<tr><td>D4</td><td>Which analytics tool, if any. Must be privacy-respecting and need no cookie banner.</td><td>6.3</td></tr>
+<tr><td>D5</td><td>Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source?</td><td>8</td></tr>
+<tr><td>D6</td><td>Domain name, and who registers it. Needed for a Clerk production instance.</td><td>11</td></tr>
+<tr><td>D7</td><td>What the footer says about who runs the site, and a contact address.</td><td>5.4</td></tr>
+<tr><td>D9</td><td>Add this repo's real checks to the Ergo pipeline? See "The Ergo pipeline" below: today it runs none of the tests, type checks or builds.</td><td>0.5</td></tr>
+<tr><td>D10</td><td>Commit <code>design_handoff_forkstack_redesign/</code> or add it to <code>.gitignore</code>? Untracked files may make the push gate refuse to run.</td><td>0.2</td></tr>
+<tr><td>D8</td><td>Visual direction for every new screen or state. The owner's rule is that the look is agreed before anything visual is built. The mockups show structure and wording only.</td><td>2, 3, 4, 5, 8</td></tr>
+</tbody></table></div>
+</section>
+<section id="rules-for-this-repo"><h2>Rules for this repo</h2>
+<ul class="">
+<li><strong><code>main</code> is production.</strong> A push to <code>main</code> deploys the backend and the frontend. Never push to it. One branch and one PR per task group below: <code>git checkout main &amp;&amp; git pull &amp;&amp; git checkout -b &lt;type&gt;/&lt;name&gt;</code>. Types: <code>feat/</code>, <code>fix/</code>, <code>chore/</code>.</li>
+<li><strong>Commit and push only when the owner asks.</strong> Before any push, run the <code>ship</code> skill. Never skip the checks, and never make one pass by weakening it (no <code>eslint-disable</code>, <code>@ts-ignore</code>, <code>.skip</code>, deleted tests, or loosened settings).</li>
+<li><strong>Before pushing:</strong> <code>python -m pytest</code> from <code>src/</code>, <code>npm run typecheck</code> from <code>web/</code>, and <code>npm run test:e2e</code> from <code>web/</code> when the UI changed.</li>
+<li><strong>Never read values in <code>.env*</code> files.</strong> Key names are fine.</li>
+<li><strong>Keep the security invariants</strong> in <code>CLAUDE.md</code>: the SSRF-hardened fetch in <code>src/utils/parser.py</code> (<code>_fetch_html</code>, <code>assert_safe_url</code>, <code>_pin_host</code>), the photo key ownership check, docs and debug disabled in <code>src/api.py</code>, Clerk JWT verification.</li>
+<li><strong>Every DynamoDB table stays <code>PAY_PER_REQUEST</code>.</strong></li>
+<li><strong>Before adding any dependency,</strong> confirm the package exists, is the one you mean, and is more than a few days old.</li>
+<li><strong>UI wording</strong> is plain and specific. No jokes, hype or themed language.</li>
+<li><strong>Skills in this repo:</strong> <code>code-map</code> (where things live), <code>ui-conventions</code> (read before touching a page), <code>verify</code> (how to see a change working), <code>finalize</code> (ship checklist). Start a session with <code>start-session</code> and end with <code>wrap-up</code>.</li>
+</ul>
+</section>
+<section id="running-it-locally"><h2>Running it locally</h2>
+<p><code>CLAUDE.md</code> is out of date on this. What works:</p>
+<pre class="codeblock">./dev-local.sh            # mock AWS (moto) + API on :8000, mock sign-in, seeded with 12 recipes
+./dev-local.sh --no-seed  # same, with an empty database
+cd web &amp;&amp; npm run dev     # frontend on :5173</pre>
+<ul class="">
+<li>No Docker and no Clerk sign-in. You are a fixed local user.</li>
+<li><code>/</code> redirects to <code>/recipes</code>, so the landing page cannot be seen this way. To work on it, check how the redirect is decided in <code>web/src/pages/LandingPage.tsx</code> and the mock-auth setting in <code>web/.env.local</code> (key names only).</li>
+<li>Never run bare <code>uvicorn</code>. Without the script's environment it reads and writes the real AWS tables.</li>
+</ul>
+</section>
+<section id="state-of-the-repo-on-2026-11-14"><h2>State of the repo on 2026-11-14</h2>
+<ul class="">
+<li>Production is current: everything through PR #6 (cook-mode timers) is merged and deployed.</li>
+<li>The working copy is on <code>feat/cook-mode-timers</code>, which is already merged. Local <code>main</code> is behind <code>origin/main</code>.</li>
+<li>Untracked: <code>docs/</code> (the review, mockups and this plan), <code>.ergo/</code>, <code>design_handoff_forkstack_redesign/</code>.</li>
+<li><code>design_handoff_forkstack_redesign/</code> is a separate visual redesign. Its README describes an Angular app, which this repo is not. Treat it as a visual reference only.</li>
+</ul>
+</section>
+<section id="order-of-work"><h2>Order of work</h2>
+<p>Phases 0 to 5 are small and independent of each other after phase 0. Phases 7 to 13 build on each other as noted. Effort: S is under a day, M is a few days, L is a week or more.</p>
+<div class="tablewrap"><table><thead><tr><th>Phase</th><th>What</th><th>Effort</th><th>Needs</th></tr></thead><tbody>
+<tr><td>0</td><td>Housekeeping and the Ergo pipeline</td><td>S</td><td>D3, D9, D10</td></tr>
+<tr><td>1</td><td>Safety fixes</td><td>S</td><td>D2 for 1.4</td></tr>
+<tr><td>2</td><td>Failed loads and saves are shown</td><td>M</td><td>D8</td></tr>
+<tr><td>3</td><td>Import: honest results, easier to reach</td><td>M</td><td>D8</td></tr>
+<tr><td>4</td><td>Recipe to plan to cooking</td><td>M</td><td>D8</td></tr>
+<tr><td>5</td><td>Landing page and link preview</td><td>M</td><td>D1, D7, D8</td></tr>
+<tr><td>6</td><td>Logging, alarms, usage numbers</td><td>S</td><td>D4 for 6.3</td></tr>
+<tr><td>7</td><td>Recipes indexed by owner</td><td>M</td><td></td></tr>
+<tr><td>8</td><td>Share links in place of Discover</td><td>M</td><td>7, D5, D8</td></tr>
+<tr><td>9</td><td>More ways to import</td><td>M</td><td>3</td></tr>
+<tr><td>10</td><td>Search, file import, cuts</td><td>M</td><td></td></tr>
+<tr><td>11</td><td>Domain and Clerk production</td><td>M</td><td>D6</td></tr>
+<tr><td>12</td><td>Plan and list stored per week</td><td>M</td><td></td></tr>
+<tr><td>13</td><td>Households</td><td>L</td><td>7, 12</td></tr>
+<tr><td>14</td><td>Shopping list and open recipe offline</td><td>M</td><td>2</td></tr>
+<tr><td>15</td><td>Structured ingredients, generated types</td><td>L</td><td></td></tr>
+</tbody></table></div>
+</section>
+<section id="phase-0-housekeeping"><h2>Phase 0: Housekeeping</h2>
+<p><strong>0.1 Get onto a clean base.</strong> <code>git checkout main &amp;&amp; git pull</code>. Delete the merged local branch <code>feat/cook-mode-timers</code>.</p>
+<p><strong>0.2 Put the review in the repo.</strong> Branch <code>chore/review-docs</code>. Add <code>docs/</code>. Add <code>.ergo/</code> only if D3 says so. Leave <code>design_handoff_forkstack_redesign/</code> alone unless the owner says otherwise.</p>
+<p><strong>0.3 Fix the local-run section of <code>CLAUDE.md</code></strong> to match <code>dev-local.sh</code> (see "Running it locally" above). Also update <code>.claude/skills/code-map/SKILL.md</code>, which is missing the feedback router, the photo-upload endpoint, the landing and cook-mode pages, and several <code>web/src/lib</code> files (<code>auth.tsx</code>, <code>paths.ts</code>, <code>photoUpload.ts</code>, <code>preferences.ts</code>, <code>steps.ts</code>, <code>duration.ts</code>, <code>useTimers.ts</code>, <code>week.ts</code>, <code>categories.ts</code>).</p>
+<p><strong>0.4 Rewrite <code>README.md</code>.</strong> It still describes emailing PDFs. Describe the product as it is.</p>
+<p><strong>0.5 Make the Ergo pipeline run this repo's checks (needs D9).</strong> See "The Ergo pipeline" below. Do this before phase 1, so every later push is checked.</p>
+<p>Done when: <code>main</code> is current, the docs are on a branch, a new agent following <code>CLAUDE.md</code> can start the app, and <code>ship plan</code> shows the tests, types and build running, not skipping.</p>
+</section>
+<section id="phase-1-safety-fixes"><h2>Phase 1: Safety fixes</h2>
+<p>Branch <code>fix/data-safety</code>. Each item is small. Do them before any feature work.</p>
+<p><strong>1.1 Keep the recipe and tag tables if the stack is deleted.</strong></p>
+<ul class="">
+<li>File: <code>infrastructure/app_stack.py:33-50</code>. Add <code>removal_policy=RemovalPolicy.RETAIN</code> to <code>RecipeTable</code> and <code>RecipeTagTable</code>, as the other tables have (<code>:59</code>, <code>:69</code>, <code>:79</code>).</li>
+<li>Check: <code>cdk diff AppStack</code> shows only a deletion-policy change and no table replacement.</li>
+</ul>
+<p><strong>1.2 Stop the shopping list reading other users' private recipes.</strong></p>
+<ul class="">
+<li>File: <code>src/services/shopping_list_service.py:55-60</code>. After fetching the recipe, skip it unless <code>recipe["owner_id"] == user_id</code> or <code>recipe.get("is_shareable")</code>.</li>
+<li>Also reject unknown or foreign recipe ids when saving a plan (<code>src/services/meal_plan_service.py:25-35</code>, model <code>src/models/meal_plan.py:9</code>), or filter them the same way.</li>
+<li>Test: in <code>src/tests/unit/test_shopping_list.py</code>, a plan entry pointing at another user's private recipe contributes no items.</li>
+</ul>
+<p><strong>1.3 Delete photos when account data is deleted.</strong></p>
+<ul class="">
+<li>File: <code>src/services/user_service.py:26-36</code>. Fetch <code>image_key</code> along with <code>recipe_id</code> and delete each object through <code>utils/photos.py</code> before deleting the row.</li>
+<li>Test: <code>src/tests/unit/test_users.py</code>.</li>
+</ul>
+<p><strong>1.4 Reproducible frontend builds (needs D2).</strong></p>
+<ul class="">
+<li>Remove <code>package-lock.json</code> from <code>.gitignore</code> (line 2), commit <code>web/package-lock.json</code>, and change <code>npm install</code> to <code>npm ci</code> in <code>.github/workflows/ci.yml</code> (lines 49 and 75) and <code>.github/workflows/deploy.yml</code> (lines 59 and 88).</li>
+<li><code>CLAUDE.md</code> mentions a <code>deploy-frontend.yml</code> workflow that no longer exists; correct that in task 0.3.</li>
+</ul>
+<p>Done when: tests pass, <code>cdk diff</code> is as described, CI is green.</p>
+</section>
+<section id="phase-2-failed-loads-and-saves-are-shown"><h2>Phase 2: Failed loads and saves are shown</h2>
+<p>Branch <code>fix/visible-errors</code>. Mockup 5. This was seen in the running app: with the API stopped, Recipes shows "Your cookbook is empty", and a shopping-list tick looks saved and is gone after a reload.</p>
+<p><strong>2.1 One place that knows whether a request failed.</strong></p>
+<ul class="">
+<li>Today every page fetches on mount and handles failure its own way. Add a small shared hook in <code>web/src/lib/</code> that returns data, loading, error and a retry function. Prefer a hook written here over a new dependency. If a library is wanted, ask the owner first.</li>
+<li>Use it in <code>RecipesPage.tsx:54-60</code>, <code>MealPlanPage.tsx:56-64</code>, <code>ShoppingListPage.tsx:30-40</code>, <code>RecipeDetailPage.tsx:32-49</code>, <code>CookModePage.tsx:20</code>, and the edit load in <code>RecipeFormPage.tsx:137-152</code>.</li>
+</ul>
+<p><strong>2.2 Error states.</strong></p>
+<ul class="">
+<li>A failed load shows "We couldn't load your recipes. Check your connection and try again." with a "Try again" button. It never shows the empty-cookbook screen. Do not add reassurance the app cannot back, such as "your recipes are safe".</li>
+<li>The recipe page, cook mode and the edit form show the same kind of message, not "Loading…" forever.</li>
+</ul>
+<p><strong>2.3 Failed saves.</strong></p>
+<ul class="">
+<li>Shopping-list ticks (<code>ShoppingListPage.tsx:64-71</code>) and plan changes (<code>MealPlanPage.tsx:67-71</code>): keep the change on screen, show "N changes are not saved yet" with "Retry now", and retry when the browser comes back online.</li>
+<li>Take care with the list's <code>saveSeq</code> guard, and with a list that was regenerated between the failed save and the retry.</li>
+<li>Also: the add-to-plan dialog on the recipes list (<code>RecipesPage.tsx:241-247</code>) and the export on the account page (<code>AccountPage.tsx:65-85</code>) have no failure handling.</li>
+</ul>
+<p><strong>2.4 Tests.</strong> Playwright: a spec that fails the list request and expects the error state, and one that fails a tick save and expects the unsaved banner. Existing specs are in <code>web/e2e/</code>.</p>
+<p>Done when: stopping the local API and reloading each page shows an error with retry on every screen, and a tick made while it is down is either saved after it returns or still marked unsaved.</p>
+</section>
+<section id="phase-3-import-honest-results-and-easier-to-reach"><h2>Phase 3: Import, honest results and easier to reach</h2>
+<p>Branch <code>feat/import-results</code>. Mockup 2.</p>
+<p><strong>3.1 Backend: separate fetching from parsing and say which path was used.</strong></p>
+<ul class="">
+<li>File: <code>src/utils/parser.py</code>. Split <code>recipe_scraper</code> (<code>:216-236</code>) into <code>fetch(url) -&gt; html</code> and <code>parse(html, url) -&gt; dict</code>. Keep every SSRF protection in the fetch half.</li>
+<li>Add <code>"source": "structured"</code> or <code>"heuristic"</code> to the returned dict (<code>_from_structured</code> <code>:239</code>, <code>bs4_scraper</code> <code>:291-313</code>).</li>
+<li>Add an overall deadline to the fetch, well under API Gateway's 29 seconds. Today <code>timeout=15</code> applies per socket operation across up to 5 hops (<code>:140-155</code>).</li>
+<li>Remove the FastAPI import from <code>utils/parser.py</code> if practical: raise a plain exception type and map it to HTTP in the route.</li>
+<li>File: <code>src/services/recipe_service.py:175-182</code>. Log the domain and the outcome. Do not return <code>str(e)</code> to the client.</li>
+</ul>
+<p><strong>3.2 Parser tests against saved pages.</strong></p>
+<ul class="">
+<li>Add HTML fixtures under <code>src/tests/</code>: a page with schema.org recipe data, a page with none, a bot-challenge page served with status 200, a paywalled page. Write the fixtures by hand or trim real pages to the minimum; do not commit whole copyrighted articles.</li>
+<li>Test <code>parse</code> directly, including that <code>source</code> is set correctly.</li>
+</ul>
+<p><strong>3.3 Frontend: three result states</strong> in <code>web/src/pages/RecipeFormPage.tsx:228-260</code> and the card at <code>:701-730</code>.</p>
+<ul class="">
+<li>Structured: the current message.</li>
+<li>Heuristic: "This page has no recipe data, so this is a best guess at the ingredients and steps. Check every line before saving."</li>
+<li>Blocked or nothing found: the current backend messages. When phase 9 exists, add the ways forward.</li>
+<li>Update <code>web/src/lib/types.ts</code> for the new field.</li>
+</ul>
+<p><strong>3.4 Do not overwrite without asking.</strong></p>
+<ul class="">
+<li>If the form already has a title, ingredients or steps, confirm before an import replaces them.</li>
+<li>On the edit form, remove the import card or put it behind an explicit "Replace from a URL" action.</li>
+</ul>
+<p><strong>3.5 After saving, open the new recipe</strong> (<code>RecipeFormPage.tsx:306</code> goes to the list today).</p>
+<p><strong>3.6 Phone layout and empty state.</strong></p>
+<ul class="">
+<li>Below the <code>xl</code> breakpoint, show the import card above the editor (<code>RecipeFormPage.tsx:366</code>, <code>:701</code>).</li>
+<li>Give phones an import entry in the header (<code>web/src/App.tsx:50-55</code> hides it below <code>md</code>). The nav row is already cramped at 390px, so "Shopping list" is clipped; fix that at the same time.</li>
+<li>Empty cookbook (<code>RecipesPage.tsx:377-387</code>): a URL box with "Import", and "or type one in yourself" below. On desktop, the preview pane beside it should not say "Select a recipe to preview it." when there are none.</li>
+</ul>
+<p>Done when: importing a Wikipedia article shows the best-guess message, importing a real recipe page shows the normal one, a second import asks first, and at 390px import is the first thing on the new-recipe page.</p>
+</section>
+<section id="phase-4-recipe-to-plan-to-cooking"><h2>Phase 4: Recipe to plan to cooking</h2>
+<p>Branch <code>feat/plan-and-cook-flow</code>. Mockups 4, 7 and 8. Today the path from importing a recipe to cooking it takes about ten clicks, with a dead end.</p>
+<p><strong>4.1 "Add to plan" adds.</strong> On the recipe page it is a plain link to <code>/meal-plan</code> (<code>RecipeDetailPage.tsx:205-208</code>). Open the day picker the recipes list already has (<code>RecipesPage.tsx:496-548</code>). Move that dialog into a shared component so both pages use one.</p>
+<p><strong>4.2 "Cook" from the list preview.</strong> Add a "Cook" button to the preview pane on the recipes list, next to "Add to plan" and "Open full recipe". Do not add other buttons there.</p>
+<p><strong>4.3 One servings control.</strong> The list preview has a "Scale ×1" dropdown and the recipe page has a − / + stepper. Use one control in both, and pass its value into cook mode (for example as a query parameter on <code>/recipes/:id/cook</code>).</p>
+<p><strong>4.4 Cook mode shows all ingredients, scaled.</strong></p>
+<ul class="">
+<li>File: <code>web/src/pages/CookModePage.tsx:112-128</code>. Quantities are shown as stored; scale them with the same function the recipe page uses (<code>web/src/lib/quantity.ts</code>).</li>
+<li>Phone: an "All ingredients" button that opens the full list as a sheet.</li>
+<li>From about 900px wide: the full list in a column beside the step, with the current step's ingredients highlighted, and larger step text.</li>
+</ul>
+<p><strong>4.5 Timers survive leaving cook mode.</strong> <code>web/src/lib/useTimers.ts:51</code> holds them in component state. Keep them in <code>sessionStorage</code> keyed by recipe. Note: this was read in the code, not seen running, because no seeded recipe has a timer. Add one to the seed data (<code>src/scripts/seed_local.py</code>) and check the behaviour first.</p>
+<p><strong>4.6 Accessibility of dialogs.</strong> Give the plan and delete dialogs <code>role="dialog"</code>, <code>aria-modal</code>, a focus trap and Escape to close (<code>RecipesPage.tsx:497</code>, <code>RecipeDetailPage.tsx:368</code>). Check the contrast of 11–12px text in the <code>muted</code> colours (<code>web/tailwind.config.*</code>) against the cream background and darken where it fails 4.5:1.</p>
+<p>Done when: from the recipes list, a recipe can be added to a day and cooked without visiting the plan page, and cook mode at 6 servings shows 600 g of rice for Chicken Fried Rice with every ingredient reachable.</p>
+</section>
+<section id="phase-5-landing-page-and-link-preview"><h2>Phase 5: Landing page and link preview</h2>
+<p>Branch <code>feat/landing-page</code>. Mockups 1 and 6, as changed by the owner's notes above. Agree the look with the owner before building (D8).</p>
+<p><strong>5.1 Hero copy (needs D1).</strong></p>
+<ul class="">
+<li>Eyebrow: "A simple recipe book".</li>
+<li>Headline: to be chosen with the owner. The owner's objection to the first proposal is that it names only the import. Starting options, all plain statements of the whole product:</li>
+</ul>
+<p>  1. "Save recipes from any site, plan your week, and shop from one list."   2. "Your recipes, your week's plan and your shopping list in one place."   3. "Keep the recipe, skip the blog post, and plan your week from it."   4. "From a recipe link to a week's shopping list."   5. Keep the current headline, "The recipes you actually cook, in one place.", and let the subhead carry the import.</p>
+<ul class="">
+<li>Subhead: adjust to whichever headline is chosen, so the two together say: recipes are saved without the article around them, and the plan and shopping list come from what is saved.</li>
+<li>No claim line under the buttons.</li>
+<li>File: <code>web/src/pages/LandingPage.tsx:56-82</code>.</li>
+</ul>
+<p><strong>5.2 A sample recipe anyone can open.</strong></p>
+<ul class="">
+<li>Primary button: "See a sample recipe". Secondary: "Start free".</li>
+<li>Build it without a backend change: a public route (for example <code>/sample</code>) that renders one recipe from data bundled in the frontend, using the real recipe view and cook mode components. This avoids an unauthenticated API route for now.</li>
+<li>Use a recipe the owner wrote, not one copied from a site.</li>
+<li>Route file: <code>web/src/router.tsx:18-53</code>.</li>
+</ul>
+<p><strong>5.3 Before-and-after with a made-up page.</strong></p>
+<ul class="">
+<li>Left: a plain, believable recipe-blog layout built in markup (long introduction, an advert slot, a newsletter box, the recipe far down). No real site name, no invented statistics.</li>
+<li>Right: the sample recipe as fork-stack shows it.</li>
+<li>This replaces the hand-built product picture (<code>LandingPage.tsx:296-421</code>) or sits below it; agree which with the owner.</li>
+</ul>
+<p><strong>5.4 Footer and trust (needs D7).</strong></p>
+<ul class="">
+<li>Who runs it, a short privacy page (what is stored, where, no ads or trackers), a contact address.</li>
+<li>"Export everything, any time" (<code>LandingPage.tsx:170</code>): exports recipes only today (<code>AccountPage.tsx:65-85</code>). Either extend the export to plans, lists and photos, or change the claim to "Export your recipes".</li>
+<li>The account page's "Delete everything" should say that the sign-in account itself is removed separately.</li>
+</ul>
+<p><strong>5.5 Link preview.</strong></p>
+<ul class="">
+<li>File: <code>web/index.html</code>. Add a meta description, <code>og:title</code>, <code>og:description</code>, <code>og:image</code>, a Twitter card tag and a canonical link. Make one preview image.</li>
+<li>Use one spelling of the name everywhere. Today it is "Fork-stack" (<code>index.html:12</code>), "fork-stack" (landing page, manifest) and "ForkStack" (address, repo). Ask the owner which.</li>
+</ul>
+<p><strong>5.6 Later, not now.</strong> A three.js piece under the hero showing the features, possibly an AI-made video. Do not start this until the owner asks.</p>
+<p>Done when: signed out on the deployed site, a visitor can open the sample recipe and its cook mode without an account, and pasting the address into a chat app shows a title, description and image.</p>
+</section>
+<section id="phase-6-logging-alarms-usage-numbers"><h2>Phase 6: Logging, alarms, usage numbers</h2>
+<p>Branch <code>chore/observability</code>.</p>
+<p><strong>6.1 Logging.</strong> <code>src/api.py:19-26</code> sets up a logger that nothing uses. Add a global exception handler that logs with a request id, and log import outcomes by domain (from 3.1).</p>
+<p><strong>6.2 Alarms.</strong> <code>infrastructure/app_stack.py:179-186</code> has one alarm on Lambda errors. Add API Gateway 5xx, throttles (429) and Lambda duration. Move the alert email out of the code into configuration.</p>
+<p><strong>6.3 Usage (needs D4).</strong> Page views and a few events: import attempted, import succeeded, recipe added to plan, list generated, cook mode opened. Check the content security policy in <code>infrastructure/frontend_stack.py</code> allows whatever is chosen.</p>
+<p>Done when: a failed import shows up in the logs with its domain, and an API outage raises an alarm.</p>
+</section>
+<section id="phase-7-recipes-indexed-by-owner"><h2>Phase 7: Recipes indexed by owner</h2>
+<p>Branch <code>feat/recipe-owner-index</code>.</p>
+<ul class="">
+<li>Today <code>list_all</code> and <code>search</code> scan the whole recipe table and filter in Python (<code>src/services/recipe_service.py:72-92</code>). Every user's list reads every user's recipes.</li>
+<li>Add a global secondary index on <code>owner_id</code> to <code>RecipeTable</code> (<code>app_stack.py:33-41</code>), <code>PAY_PER_REQUEST</code>. Query it in <code>list_all</code>, <code>search</code> and account deletion (<code>user_service.py:27-31</code>).</li>
+<li>Existing items already have <code>owner_id</code>, so no backfill is needed for the index itself. Confirm that every item has the attribute before relying on it.</li>
+<li>Until phase 8 removes Discover, shared recipes still need a path: a sparse index on a shared flag, or keep one scan for that tab only.</li>
+<li>Tests patch the module-level <code>table</code>; mock <code>query</code> where they mock <code>scan</code>.</li>
+</ul>
+<p>Done when: listing recipes issues a query, not a scan, and all tests pass.</p>
+</section>
+<section id="phase-8-share-links-in-place-of-discover"><h2>Phase 8: Share links in place of Discover</h2>
+<p>Branch <code>feat/share-links</code>. Mockup 3. Needs phase 7, D5 and D8.</p>
+<ul class="">
+<li><strong>Backend:</strong> a share token on a recipe, set and cleared by its owner. A read route that needs no sign-in and looks up by token, returning only the fields a visitor should see.</li>
+<li><strong>Rate limiting:</strong> the API has one global throttle of 25 requests a second for everyone (<code>app_stack.py:198-201</code>). A public route needs a per-client limit. Options: put the API behind CloudFront with a rate rule, or API Gateway usage plans. Agree the approach and its cost with the owner; the code comment there notes WAF costs about $6 a month.</li>
+<li><strong>Frontend:</strong> a public page for a shared recipe with "Save to my fork-stack" (which leads to sign-up, then copies the recipe), cook mode and print. Credit and link the source using <code>import_source_url</code> (<code>src/models/recipe.py:32</code>). Mark the page <code>noindex</code>.</li>
+<li><strong>Remove:</strong> the Discover tab (<code>RecipesPage.tsx:328-334</code>, <code>:372-375</code>), the "Public / shows in others' Discover" wording (<code>RecipeFormPage.tsx:410-432</code>), and the behaviour where shareable recipes appear in other users' lists (<code>recipe_service.py:77-78</code>, <code>:101</code>). Decide with the owner what happens to recipes currently marked shareable.</li>
+<li><strong>Limit to know about:</strong> a separate link preview per shared recipe needs tags written by a server. GitHub Pages cannot do that. It becomes possible after phase 11.</li>
+</ul>
+<p>Done when: a shared link opens in a private window without sign-in, an unshared recipe's link does not, and no user sees another user's recipes in their own list.</p>
+</section>
+<section id="phase-9-more-ways-to-import"><h2>Phase 9: More ways to import</h2>
+<p>Branch <code>feat/import-routes</code>. Needs 3.1.</p>
+<ul class="">
+<li><strong><code>POST /recipes/parse-html</code></strong> taking <code>{url, html}</code> and running only the parse half. Cap the body size as the fetch does.</li>
+<li><strong>Share target:</strong> add <code>share_target</code> to <code>web/public/manifest.webmanifest</code> pointing at <code>/recipes/new?import=1&amp;url=…</code>, and read the parameter in <code>RecipeFormPage.tsx</code>. This works for the installed app on Android. Remember the app is served from <code>/ForkStack/</code> until phase 11.</li>
+<li><strong>Bookmarklet</strong> for desktop that sends the current page's HTML to <code>parse-html</code> from the user's own browser. This is the route for sites that block the server fetch.</li>
+<li><strong>Paste the recipe text</strong> as the last resort.</li>
+<li>Update the blocked-import message to offer these.</li>
+</ul>
+<p>Done when: a recipe from a site that returns 403 to the server can be imported with the bookmarklet.</p>
+</section>
+<section id="phase-10-search-file-import-cuts"><h2>Phase 10: Search, file import, cuts</h2>
+<ul class="">
+<li><strong>Search across ingredients and tags</strong> in the recipes filter (<code>RecipesPage.tsx:92-95</code> matches titles only). Client-side is enough while a user's recipes are all loaded.</li>
+<li><strong>Import from a file:</strong> fork-stack's own JSON export first, then Paprika and Mealie exports. Confirm each format from a real export file before writing a parser.</li>
+<li><strong>Cut:</strong> the <code>/ingredients</code> router and table if nothing uses them (<code>web/src/lib/api.ts</code> has no calls; the table is <code>RETAIN</code>, so removing it from the stack leaves the data in AWS — tell the owner), and the unused <code>api.recipes.search</code> client call (<code>api.ts:55-56</code>).</li>
+<li><strong>Aisle rules:</strong> in the seeded list, lemon juice was under Beverages and rigatoni under Other. Review <code>src/utils/categories.py</code> against a real week's list and add tests for the fixes.</li>
+</ul>
+</section>
+<section id="phase-11-domain-and-clerk-production"><h2>Phase 11: Domain and Clerk production</h2>
+<p>Needs D6. The owner must register the domain and create the Clerk production instance; an agent cannot do either.</p>
+<ul class="">
+<li>Serve the frontend from the domain. <code>FrontendStack</code> (<code>infrastructure/frontend_stack.py</code>) already builds S3 and CloudFront with base <code>/</code>.</li>
+<li>Move to a Clerk production instance. The issuer, API address and allowed origins are set in several places: <code>infrastructure/app_stack.py</code> (issuer, origins), <code>web/src/lib/api.ts:13</code>, <code>web/.env.production</code> (key names only), and the content security policy in <code>frontend_stack.py</code>. Put them in one configuration source used by CDK and the frontend build.</li>
+<li>Existing users are in the Clerk development instance. With one user this is a re-sign-up, but the <code>owner_id</code> on existing data will change. Plan a one-off re-key of that user's data.</li>
+<li>Not verified in the review: Clerk's current limits and badge on development instances. Check Clerk's documentation.</li>
+</ul>
+</section>
+<section id="phase-12-plan-and-list-stored-per-week"><h2>Phase 12: Plan and list stored per week</h2>
+<ul class="">
+<li>Today each user has one item holding every week, rewritten whole on every save with no condition (<code>src/services/meal_plan_service.py:31-34</code>, <code>shopping_list_service.py:27-31</code>). Two tabs overwrite each other, old weeks are never removed, and DynamoDB's 400 KB item limit is a ceiling.</li>
+<li>Re-key both tables to user plus week, one item per week. Use conditional writes with a version number. Expire old weeks with a TTL.</li>
+<li>Changing a table's key means a new table and a migration. Both tables are <code>RETAIN</code>. Write the migration as a script, run it against a copy first, and keep the old tables until the owner confirms.</li>
+</ul>
+</section>
+<section id="phase-13-households"><h2>Phase 13: Households</h2>
+<p>Needs phases 7 and 12. Large. Write a short design and agree it with the owner before starting.</p>
+<ul class="">
+<li>A household that two or more accounts belong to, with one shared plan and one shared shopping list, and optionally shared recipes.</li>
+<li>Every route that checks <code>owner_id</code> needs to check household membership instead or as well.</li>
+<li>Invitations, leaving a household, and what happens to shared data when someone deletes their account.</li>
+</ul>
+</section>
+<section id="phase-14-shopping-list-and-open-recipe-offline"><h2>Phase 14: Shopping list and open recipe offline</h2>
+<p>Needs phase 2.</p>
+<ul class="">
+<li>The service worker caches nothing on purpose (<code>web/public/sw.js:1-11</code>); the concern in the code comment is a stale app talking to a live API.</li>
+<li>Keep it narrow: store the current week's list and the last opened recipe in the browser for reading, and queue ticks made offline using the unsaved-changes mechanism from 2.3. Do not cache the app bundle unless the owner agrees to take on cache invalidation.</li>
+</ul>
+</section>
+<section id="phase-15-structured-ingredients-and-generated-types"><h2>Phase 15: Structured ingredients and generated types</h2>
+<p>Large. Unblocks ingredient search on the server and merging "1 cup" with "200 g".</p>
+<ul class="">
+<li>Store quantity as a number and unit from a fixed list (<code>src/models/recipe.py:6-9</code> uses strings today), with a migration for existing recipes.</li>
+<li>One scaling implementation. Today the rules exist in <code>src/utils/quantity.py</code> and again in <code>web/src/lib/quantity.ts</code> and differ on fractions and ranges.</li>
+<li>Generate <code>web/src/lib/types.ts</code> from the API schema in CI. The schema can be exported at build time without serving it (<code>src/api.py</code> keeps docs disabled; do not re-enable them).</li>
+</ul>
+</section>
+<section id="the-ergo-pipeline"><h2>The Ergo pipeline</h2>
+<p>Every push from this repo goes through Ergo's checks: a git pre-push hook and a Claude Code hook both run the gate, and a blocked push comes back as an error. Use the <code>ship</code> skill; do not run the checks one by one. The commands, run from the repo root:</p>
+<pre class="codeblock">S=/home/issam/project/ergo/bin/ship.mjs
+node $S plan            # what will run and what will skip
+node $S check --no-ai   # the fast checks only
+node $S check           # everything, including the AI reviews
+node $S pr --note "..." # gate, push the branch, open the PR (ask the owner first)</pre>
+<p>The project is at the <strong>Live</strong> level because its stage is Deploy. This is what <code>ship plan</code> showed on 2026-11-14:</p>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Check</th><th>Blocks a push?</th><th>Status in this repo</th></tr></thead><tbody>
+<tr><td>1</td><td>No secrets committed</td><td>Yes</td><td>Runs</td></tr>
+<tr><td>2</td><td>Secrets in history (gitleaks)</td><td>Warns</td><td>Runs</td></tr>
+<tr><td>3</td><td>Lint (<code>npm run lint</code>)</td><td>Yes</td><td><strong>Skips: no <code>package.json</code> at the repo root</strong></td></tr>
+<tr><td>4</td><td>Types (<code>npm run typecheck</code>)</td><td>Yes</td><td><strong>Skips, same reason</strong></td></tr>
+<tr><td>5</td><td>Tests (<code>npm run test</code>)</td><td>Yes</td><td><strong>Skips, same reason</strong></td></tr>
+<tr><td>6</td><td>Build (<code>npm run build</code>)</td><td>Yes</td><td><strong>Skips, same reason</strong></td></tr>
+<tr><td>7</td><td>Dependency vulnerabilities (<code>npm audit</code>)</td><td>Warns</td><td>Runs at the repo root, where there is no <code>package.json</code>; expect it to report nothing useful</td></tr>
+<tr><td>8</td><td>Unused code (knip)</td><td>Warns</td><td>Runs</td></tr>
+<tr><td>9</td><td>Risky code patterns (semgrep)</td><td>Warns</td><td>Runs</td></tr>
+<tr><td>10</td><td>Duplicate code (jscpd)</td><td>Warns</td><td>Runs</td></tr>
+<tr><td>11</td><td>Hype wording in <code>.tsx</code>, <code>.jsx</code>, <code>.html</code></td><td>Warns</td><td>Runs. The pages in <code>docs/</code> have no hits.</td></tr>
+<tr><td>12</td><td>GitHub workflow files (actionlint, zizmor)</td><td>Warns</td><td>Runs</td></tr>
+<tr><td>13</td><td>Security review (Claude)</td><td>Yes</td><td>Runs on push</td></tr>
+<tr><td>14</td><td>Code review (Claude)</td><td>Warns</td><td>Runs on push</td></tr>
+</tbody></table></div>
+<p>gitleaks, semgrep, actionlint and zizmor are installed on this machine.</p>
+<p><strong>The gap.</strong> The frontend's <code>package.json</code> is in <code>web/</code>, and the backend tests are Python, so checks 3 to 6 skip. As configured, a push is blocked only by a committed secret or the security review. Nothing in the pipeline runs <code>pytest</code>, the type check, the production build or the Playwright suite. GitHub's <code>ci.yml</code> does run them on every PR, so a broken change is caught there, but only after the push.</p>
+<p><strong>Task 0.5 (needs D9).</strong> Add checks to <code>.ergo/pipeline.json</code> under <code>checks</code>, each as a <code>run</code> command, then confirm with <code>ship plan</code>:</p>
+<div class="tablewrap"><table><thead><tr><th>Check to add</th><th>Command</th><th>Blocking</th><th>When</th></tr></thead><tbody>
+<tr><td>Backend tests</td><td><code>cd src &amp;&amp; python -m pytest -q</code></td><td>Yes</td><td>commit, push</td></tr>
+<tr><td>Frontend types</td><td><code>cd web &amp;&amp; npm run typecheck</code></td><td>Yes</td><td>commit, push</td></tr>
+<tr><td>Frontend build</td><td><code>cd web &amp;&amp; npm run build</code></td><td>Yes</td><td>push</td></tr>
+<tr><td>End-to-end tests</td><td><code>cd web &amp;&amp; npm run test:e2e</code></td><td>Yes</td><td>push</td></tr>
+<tr><td>Dependency vulnerabilities</td><td><code>cd web &amp;&amp; npm audit --omit=dev --audit-level=high</code></td><td>No</td><td>push</td></tr>
+</tbody></table></div>
+<ul class="">
+<li>The exact shape of a custom check is in the <code>ship</code> skill and <code>/home/issam/project/ergo/README.md</code> (Pipelines section). An entry looks like <code>"backend-tests": { "name": "Backend tests", "run": "cd src &amp;&amp; python -m pytest -q", "after": "secrets" }</code>. Confirm the field names there before writing them.</li>
+<li><code>web/</code> has no <code>lint</code> script and no linter configured. Adding one is a new dependency and new settings; ask the owner first. Until then, leave Lint skipping and say so.</li>
+<li>Change only this repo's <code>.ergo/pipeline.json</code>. The shared library at <code>/home/issam/project/ergo/data/pipelines.json</code> affects every project; do not edit it without asking.</li>
+<li>Commit <code>.ergo/pipeline.json</code> with the code (D3).</li>
+</ul>
+<p><strong>Rules that come with the pipeline.</strong></p>
+<ul class="">
+<li>The gate refuses to run when there are uncommitted changes, because it reads the working folder. Commit or stash before pushing, and ask the owner which. Three folders are untracked today (<code>docs/</code>, <code>.ergo/</code>, <code>design_handoff_forkstack_redesign/</code>); settle them in phase 0 (D3, D10).</li>
+<li>Never bypass with <code>ERGO_SKIP=1</code> or <code>git push --no-verify</code> unless the owner says so in that conversation.</li>
+<li>Never make a check pass by weakening it.</li>
+<li>When a push is blocked, report which checks failed and the findings with file and line, then fix only if the owner asked for the change to go out.</li>
+<li>Warn-only findings do not block. Mention each in one line in the PR description.</li>
+<li>Decisions on recorded findings (fix, leave, later) are the owner's, made with <code>ship decide</code>.</li>
+<li>The security review reads the diff. For tasks 1.2, 3.1, 8 and 9, expect it to look at ownership checks and the fetch code, and leave the SSRF protections intact.</li>
+</ul>
+</section>
+<section id="how-to-use-subagents"><h2>How to use subagents</h2>
+<p>The owner wants this work done with subagents, on cheaper models where the work is mechanical. Spawn them only for the jobs below. A subagent starts with no context, so every brief must stand on its own.</p>
+<p><strong>Who does what</strong></p>
+<div class="tablewrap"><table><thead><tr><th>Role</th><th>Model</th><th>Does</th><th>Does not</th></tr></thead><tbody>
+<tr><td>Lead (you)</td><td>The session's main model</td><td>Talks to the owner, decides order, writes briefs, reads every diff, runs the <code>ship</code> skill, opens PRs, anything touching auth, ownership, the fetch code, CDK or data migrations</td><td>Hand a decision to a subagent</td></tr>
+<tr><td>Mapper</td><td>Haiku, <code>Explore</code> type</td><td>Finds where things are: every caller of a function, every <code>catch</code> block, every use of a component. Returns paths and line numbers.</td><td>Edit files</td></tr>
+<tr><td>Builder</td><td>Sonnet, in its own worktree</td><td>Implements one well-specified task from this plan, with tests, and runs the fast checks</td><td>Push, open PRs, change settings, add dependencies, touch files outside its brief</td></tr>
+<tr><td>Checker</td><td>Sonnet</td><td>Runs the app locally and walks a list of checks in Chrome, as the review's check did. Reports MATCHES, DIFFERS or COULD NOT CHECK with quoted on-screen text.</td><td>Edit files, touch production</td></tr>
+</tbody></table></div>
+<p><strong>What must stay with the lead</strong></p>
+<ul class="">
+<li>1.1 (CDK change; read <code>cdk diff</code> yourself), 1.2 (ownership check), the fetch half of 3.1 (SSRF protections), all of phase 8's backend, phase 11, and the migrations in phases 12 and 15.</li>
+<li>Every commit message, push and PR.</li>
+<li>Every question to the owner.</li>
+</ul>
+<p><strong>What can run at the same time.</strong> Builders working in parallel must not share files. These pages are touched by several phases: <code>RecipesPage.tsx</code> (2, 3.6, 4.1, 4.2, 8, 10), <code>RecipeFormPage.tsx</code> (2, 3.3 to 3.6, 9), <code>RecipeDetailPage.tsx</code> (2, 4.1, 4.3), <code>CookModePage.tsx</code> (2, 4.4). So phases 2, 3 (frontend) and 4 run one after another, in that order.</p>
+<div class="tablewrap"><table><thead><tr><th>Round</th><th>In parallel</th><th>Then</th></tr></thead><tbody>
+<tr><td>A</td><td>0.3 and 0.4 (docs, one builder) · 1.2 and 1.3 with tests (one builder) · lead does 0.1, 0.2, 0.5, 1.1</td><td>Lead reviews, one PR for phase 0, one for phase 1</td></tr>
+<tr><td>B</td><td>Phase 2 frontend (one builder) · 3.1 and 3.2 backend (lead writes 3.1's fetch half, a builder writes the fixtures and parse tests) · 6.1 and 6.2 (lead, small)</td><td>Checker verifies phase 2 with the API stopped</td></tr>
+<tr><td>C</td><td>3.3 to 3.6 frontend (one builder, after phase 2 merges) · 5.5 link-preview tags (one builder)</td><td>Checker verifies import states at 390px and desktop</td></tr>
+<tr><td>D</td><td>Phase 4 (one builder, after C merges) · 5.1 to 5.4 once D1, D7 and D8 are answered (one builder)</td><td>Checker verifies the flow from list to cook mode</td></tr>
+<tr><td>E onward</td><td>Phase 7, then 8, 9, 10 one phase at a time; mappers first for 7 and 8</td><td>Lead owns the backend of 7 and 8</td></tr>
+</tbody></table></div>
+<p><strong>Brief template for a builder</strong></p>
+<pre class="codeblock">Repo: /home/issam/project/forkstack. Read CLAUDE.md, then docs/implementation-plan.md
+sections "Rules for this repo" and task &lt;N.N&gt;. Read the ui-conventions skill before
+touching a page.
+Task: &lt;one paragraph copied from the plan, with the files and line numbers&gt;.
+Out of scope: everything else. Do not edit files other than &lt;list&gt;.
+Do not push, open a PR, add a dependency, or change lint, type or test settings.
+Do not use eslint-disable, @ts-ignore, .skip or .only. Do not read .env values.
+Tests: &lt;which tests to add&gt;. Run `python -m pytest` from src/ and `npm run typecheck`
+from web/. If a check fails, report it; do not weaken it.
+Commit on branch &lt;name&gt; with a plain message. Do not push.
+Report in under 300 words: files changed, tests added, check results with output on
+any failure, anything you could not do, and anything that looked wrong but was out
+of scope.</pre>
+<p><strong>Brief template for a checker</strong></p>
+<pre class="codeblock">Repo: /home/issam/project/forkstack. Read .claude/skills/verify/SKILL.md.
+Start the app: `./dev-local.sh` and `cd web &amp;&amp; npm run dev`. Local only; never open
+the production site or API. Never run bare uvicorn. Do not edit any file.
+In a new Chrome tab, check each item and report MATCHES, DIFFERS or COULD NOT CHECK
+with the on-screen text quoted: &lt;numbered list taken from the task's "Done when"&gt;.
+Check at desktop width and in a 390px frame. Stop everything you started and close
+the tab. Report in under 400 words, differences first.</pre>
+<p><strong>After every subagent returns</strong></p>
+<ol class="changes">
+<li>Read the diff yourself. A builder's report says what it meant to do, not what it did.</li>
+<li>Re-run the checks through the <code>ship</code> skill, not by hand.</li>
+<li>Send a checker when the UI changed.</li>
+<li>Tell the owner what is done and what was verified, and ask before pushing.</li>
+</ol>
+</section>
+<section id="prompt-for-the-next-agent"><h2>Prompt for the next agent</h2>
+<p>Give this to the agent that picks the work up. It is also in the Ergo wrap-up.</p>
+<pre class="codeblock">Continue the ForkStack work in /home/issam/project/forkstack.
+
+Start with the start-session skill for forkstack. Then read
+docs/implementation-plan.md in full before doing anything else. It is the plan the
+owner approved; docs/forkstack-review.md has the evidence and
+docs/review-mockups.html has the pictures. Where the plan and mockup 1 disagree,
+the plan wins.
+
+First, ask me the open decisions in the plan's "Decisions still needed" table that
+block the first phases: D2 (lockfile), D3 (.ergo in git), D9 (pipeline checks) and
+D10 (design handoff folder). Ask D1 (landing headline), D7 and D8 before phase 5,
+not now. Do not guess any of them.
+
+Then do phase 0 and phase 1, in the plan's order, using subagents as the plan's
+"How to use subagents" section describes: Haiku for finding things, Sonnet builders
+in worktrees for well-specified tasks, Sonnet checkers to run the app and verify,
+and you for review, anything touching auth, ownership, the fetch code or CDK, and
+every push. Read every subagent's diff yourself.
+
+Rules: main is production, so one branch and one PR per phase and never a direct
+push. Use the ship skill before any push and treat a failed check as a stop. Never
+weaken a check, never skip the pipeline, never read .env values. Run locally with
+./dev-local.sh (CLAUDE.md is out of date on this; the plan has the right steps).
+Commit and push only when I say so. Agree the look with me before building
+anything visual.
+
+After each phase, tell me what was done, what you saw working in the running app,
+and what was not verified. End the session with the wrap-up skill.</pre>
+</section>
+<section id="not-verified-in-the-review"><h2>Not verified in the review</h2>
+<p>Check these before relying on them.</p>
+<ul class="">
+<li>Cook-mode timers were not seen running.</li>
+<li>The landing page was seen on production at desktop width only, and its buttons were not clicked.</li>
+<li>Phone checks used a 390px frame in a desktop browser, not a phone.</li>
+<li>The real account page was not seen (local mock mode shows a placeholder).</li>
+<li>Nobody signed in on production.</li>
+<li>Competitor prices marked "?" in the review.</li>
+<li>Findings marked "not re-checked" in the review came from a subagent's reading of the code.</li>
+</ul>
+</section>
+<section id="for-every-pull-request"><h2>For every pull request</h2>
+<ol class="changes">
+<li>Tests added or updated for the change, and the full checks pass (<code>ship</code> skill).</li>
+<li>The change was seen working in the running app, following the <code>verify</code> skill, and the description says what was checked and what was not.</li>
+<li><code>CLAUDE.md</code> and the <code>code-map</code> skill are updated if a router, service, model, page or table was added, moved or removed.</li>
+<li>No new dependency without the checks above, and no visual change that the owner has not agreed.</li>
+<li>The description says which task in this plan it completes.</li>
+</ol>
+</section>
+</main></div>
+<!-- notes:start -->
+<style>
+.nbtn{font:600 11px system-ui,sans-serif;color:#C0563A;background:#fff;border:1px solid #E7CFBE;border-radius:10px;padding:1px 8px;margin-left:8px;cursor:pointer;opacity:.35;vertical-align:middle;white-space:nowrap}
+.nbtn:hover,.nbtn:focus,.has-note>.nbtn,td>.nbtn:hover{opacity:1}
+.has-note{box-shadow:-3px 0 0 #C0563A}
+.notebox{display:block;margin:8px 0 10px;padding:10px;background:#FFF7E0;border:1px solid #EBD9A0;border-radius:10px;font:14px system-ui,sans-serif;color:#3f3f3f;text-align:left}
+.notebox label{display:block;font-size:12px;font-weight:600;color:#6b5510;margin-bottom:4px}
+.notebox textarea{display:block;width:100%;min-height:64px;font:14px/1.4 system-ui,sans-serif;padding:8px;border:1px solid #E2DACB;border-radius:8px;resize:vertical;background:#fff;color:#222}
+.notebox .nrm{font-size:12px;color:#A8422A;background:none;border:0;padding:0;margin-top:6px;cursor:pointer;text-decoration:underline}
+#notesbar{position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 28px);background:#2E4057;color:#fff;border-radius:22px;padding:7px 8px 7px 14px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#notesbar button{font:600 12px system-ui,sans-serif;border:0;border-radius:14px;padding:5px 11px;cursor:pointer;background:#fff;color:#2E4057}
+#notesbar button.quiet{background:transparent;color:#fff;text-decoration:underline}
+#notesout{position:fixed;right:14px;bottom:64px;z-index:50;width:min(560px,calc(100vw - 28px));background:#fff;border:1px solid #d8d0c0;border-radius:12px;padding:12px;box-shadow:0 4px 14px rgba(0,0,0,.2);font:13px system-ui,sans-serif;color:#3f3f3f}
+#notesout textarea{width:100%;height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;margin-top:6px}
+@media print{#notesbar,#notesout,.nbtn{display:none}}
+</style>
+<script>
+(function(){
+  var PAGE=document.title, KEY='forkstack-notes:'+location.pathname, notes={};
+  try{notes=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(notes))}catch(e){} count()}
+  var SEL='main section>h2, main p, main li, main tbody tr, section.m>h2, section.m>p.why, .side, ul.changes li';
+  var els=[].filter.call(document.querySelectorAll(SEL),function(e){
+    if(e.closest('.frame,.phone,.preview,nav,#notesbar,#notesout')) return false;   // nothing inside a drawn screen
+    if(e.matches('p') && e.closest('.side')) return false;                           // panel notes go on the panel
+    return true;
+  });
+  function ownText(e){var c=e.cloneNode(true);[].forEach.call(c.querySelectorAll('td'),function(td,i){if(i)td.prepend(' | ')});[].forEach.call(c.querySelectorAll('.nbtn,.notebox,ul,ol,.frame,.phone,.phones,.preview'),function(x){x.remove()});return c.textContent.replace(/\s+/g,' ').trim()}
+  function idx(e,sel){var p=e.parentNode;return [].indexOf.call(p.querySelectorAll(':scope>'+sel),e)+1}
+  function where(e){
+    var sec=e.closest('section'), h=sec&&sec.querySelector('h2'), parts=[PAGE];
+    if(h) parts.push(ownText(h));
+    var card=e.closest('ol.issues>li');
+    if(e.matches('.side')) parts.push((e.querySelector('.label')||{}).textContent+' panel');
+    else if(e.closest('.side')) parts.push((e.closest('.side').querySelector('.label')||{}).textContent+' panel, bullet '+idx(e,'li'));
+    else if(card&&card===e) parts.push('issue '+idx(e,'li'));
+    else if(card) parts.push('issue '+idx(card,'li')+', bullet '+idx(e,'li'));
+    else if(e.matches('ol.changes>li')) parts.push('change '+idx(e,'li'));
+    else if(e.matches('tr')) parts.push('table row '+(e.rowIndex));
+    return parts.join(' > ');
+  }
+  var counts={};
+  els.forEach(function(e){
+    var sec=e.closest('section'), sid=sec?sec.id:'top'; counts[sid]=(counts[sid]||0)+1;
+    var id=sid+':'+counts[sid];
+    var btn=document.createElement('button'); btn.type='button'; btn.className='nbtn'; btn.textContent='+ note';
+    btn.setAttribute('aria-label','Add a note here');
+    if(e.matches('tr')) e.lastElementChild.appendChild(btn);
+    else if(e.matches('.side')){var l=e.querySelector('.label'); l?l.after(btn):e.prepend(btn)}
+    else { var sub=e.querySelector(':scope>ul,:scope>ol'); sub?e.insertBefore(btn,sub):e.appendChild(btn) }
+    var box=null;
+    function open(focus){
+      if(box){ if(focus) box.querySelector('textarea').focus(); return }
+      box=document.createElement('div'); box.className='notebox';
+      box.innerHTML='<label>Your note on this</label><textarea></textarea><button type="button" class="nrm">Remove note</button>';
+      var ta=box.querySelector('textarea'); ta.value=(notes[id]&&notes[id].note)||'';
+      ta.addEventListener('input',function(){
+        if(ta.value.trim()){notes[id]={where:where(e),text:ownText(e).slice(0,110),note:ta.value}; e.classList.add('has-note')}
+        else{delete notes[id]; e.classList.remove('has-note')}
+        save();
+      });
+      box.querySelector('.nrm').addEventListener('click',function(){delete notes[id]; e.classList.remove('has-note'); box.remove(); box=null; save()});
+      if(e.matches('tr')){var r=document.createElement('tr'), d=document.createElement('td'); d.colSpan=e.children.length; d.appendChild(box); r.appendChild(d); e.after(r); box._row=r;
+        box.querySelector('.nrm').addEventListener('click',function(){r.remove()})}
+      else if(e.matches('li,.side')){var sub=e.querySelector(':scope>ul,:scope>ol'); (sub&&e.matches('li'))?e.insertBefore(box,sub):e.appendChild(box)}
+      else e.after(box);
+      if(focus) ta.focus();
+    }
+    btn.addEventListener('click',function(){open(true)});
+    if(notes[id]){e.classList.add('has-note'); open(false)}
+  });
+  function all(){
+    var ids=Object.keys(notes); if(!ids.length) return '';
+    return ids.map(function(k){var n=notes[k];return '['+n.where+']\n  About: "'+n.text+(n.text.length>=110?'…':'')+'"\n  Note: '+n.note.trim().replace(/\n/g,'\n        ')}).join('\n\n')+'\n';
+  }
+  var bar=document.createElement('div'); bar.id='notesbar';
+  bar.innerHTML='<span id="ncount"></span><button type="button" id="ncopy">Copy all notes</button><button type="button" id="nsave">Save as file</button><button type="button" id="nshow" class="quiet">Show</button><button type="button" id="nclear" class="quiet">Clear all</button>';
+  document.body.appendChild(bar);
+  function count(){var n=Object.keys(notes).length; document.getElementById('ncount').textContent=n===1?'1 note':n+' notes'}
+  count();
+  function show(msg){
+    var o=document.getElementById('notesout'); if(!o){o=document.createElement('div'); o.id='notesout'; document.body.appendChild(o)}
+    o.innerHTML='<span></span><button type="button" style="float:right">Close</button><textarea readonly></textarea>';
+    o.querySelector('span').textContent=msg; var ta=o.querySelector('textarea'); ta.value=all()||'No notes yet. Use a "+ note" button next to any item.';
+    o.querySelector('button').onclick=function(){o.remove()}; return ta;
+  }
+  document.getElementById('nshow').onclick=function(){show('All your notes on this page:')};
+  document.getElementById('ncopy').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    function fallback(){var ta=show('Copying was blocked. Select this text and copy it:'); ta.select(); try{document.execCommand('copy')}catch(e){}}
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){var b=document.getElementById('ncopy'); b.textContent='Copied'; setTimeout(function(){b.textContent='Copy all notes'},1500)},fallback); else fallback();
+  };
+  document.getElementById('nsave').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+    a.download=PAGE.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-notes.txt'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  var armed=false;
+  document.getElementById('nclear').onclick=function(){
+    var b=this; if(!armed){armed=true; b.textContent='Click again to delete all notes'; setTimeout(function(){armed=false; b.textContent='Clear all'},4000); return}
+    notes={}; save(); location.reload();
+  };
+  window.__notes={els:els.length,all:all};
+})();
+</script>
+<!-- notes:end -->
+</body></html>

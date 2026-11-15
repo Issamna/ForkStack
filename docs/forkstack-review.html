@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForkStack review</title><style>
+:root{--paper:#FBF7EF;--primary:#2E4057;--body:#3f3f3f;--terracotta:#C0563A;--tint:#F6EDE3;--line:#EDE4D5;--muted:#6f685c;--sagebg:#EDF0E6;--sageline:#DCE2CE;--sage:#3f4a36}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--body);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;max-width:1120px;margin:0 auto;padding:32px 20px 100px}
+nav.toc{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:14px}
+nav.toc a{color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:6px;border-left:2px solid transparent}
+nav.toc a:hover{color:var(--primary);background:var(--tint)}
+main{min-width:0;max-width:760px}
+@media(max-width:860px){.layout{grid-template-columns:1fr;gap:12px}nav.toc{position:static;flex-direction:row;flex-wrap:wrap}nav.toc a{border:1px solid var(--line);background:#fff;border-radius:16px;padding:3px 10px}}
+h1{font:600 34px/1.15 Georgia,serif;color:var(--primary);margin:0 0 10px}
+h2{font:600 26px/1.2 Georgia,serif;color:var(--primary);margin:0 0 12px;padding-top:8px}
+h3{font:700 13px/1.3 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--terracotta);margin:30px 0 10px}
+section{margin-top:56px;scroll-margin-top:16px}
+p{margin:0 0 14px}
+p.pre{font-size:14px;color:var(--muted)}
+a{color:var(--terracotta)}
+code{font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);background:#f1eadc;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+strong{color:var(--primary)}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:5px 0}
+.glance{margin-top:24px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+.glance h2{padding-top:0}
+.big{font-size:19px;line-height:1.5;color:var(--primary)}
+p.verdict{background:var(--primary);color:#f3efe6;border-radius:12px;padding:16px 20px}
+p.verdict strong{color:#fff}
+ol.issues{list-style:none;padding:0;counter-reset:n}
+ol.issues>li{counter-increment:n;position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px 10px 58px;margin:10px 0}
+ol.issues>li::before{content:counter(n);position:absolute;left:16px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--tint);color:var(--terracotta);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+ol.issues .lead{font-weight:600;color:var(--primary);margin-bottom:4px}
+ol.issues .lead strong{font-weight:600}
+ol.issues p{margin:0 0 6px}
+ol.issues ul{font-size:15.5px;margin:4px 0 6px}
+ol.changes>li{margin:9px 0}
+.seen{display:inline-block;font:600 11.5px system-ui,sans-serif;background:var(--sagebg);border:1px solid var(--sageline);color:var(--sage);border-radius:10px;padding:1px 8px;vertical-align:middle;white-space:nowrap}
+.tablewrap{overflow-x:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:#fdfaf5}
+tr:last-child td{border-bottom:0}
+pre.codeblock{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;margin:0 0 16px;color:#333}
+@media print{nav.toc{display:none}.layout{display:block}}
+</style></head>
+<body><div class="layout"><nav class="toc"><a href="#at-a-glance">At a glance</a><a href="#short-answer-to-the-core-question">Short answer to the core question</a><a href="#competition">Competition</a><a href="#who-it-is-for">Who it is for</a><a href="#1-ui-ux">1. UI/UX</a><a href="#2-product-owner">2. Product owner</a><a href="#3-marketing">3. Marketing</a><a href="#4-potential-users">4. Potential users</a><a href="#5-architecture">5. Architecture</a><a href="#checking-the-mockups-against-the-current-app">Checking the mockups against the current app</a></nav><main>
+<h1>ForkStack review</h1>
+<p class="pre">Date: 2026-11-14. Recommendations only; no existing file was changed. Mockups: <a href="review-mockups.html"><code>review-mockups.html</code></a>.</p>
+<p class="pre">How this was produced: first drafts and the competitor research came from subagents reading the code and the web. I re-read the cited lines for every finding below except where a line says "not re-checked". Competitor facts come from vendor pages, app-store listings and roundup blogs, not from user forums; prices marked "?" were not confirmed.</p>
+<p class="pre">The app was then run locally (<code>./dev-local.sh</code>, mock auth, seeded data, Chrome at 1920px wide and in a 390px frame) and the findings were checked against it. Findings marked <strong> <span class="seen">Seen in the app</span></strong> were seen in the running app. The landing page was checked separately on production, signed out, at desktop width. Two things were not seen running: cook-mode timers (no seeded recipe has one), and the real account page (mock mode shows a placeholder). The phone checks used a 390px frame inside a desktop browser, not a phone.</p>
+<section id="at-a-glance" class="glance"><h2>At a glance</h2>
+<p class="big">Will it catch on with other people? Not as it is today. The features are good enough. What stops it is that a stranger cannot try it, a user cannot share a recipe, and the landing page does not say what is different about it.</p>
+<div class="tablewrap"><table><thead><tr><th>Angle</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><a href="#1-ui-ux">UI/UX</a></td><td>Would not catch on in this state. Good for a daily user, weak in the first five minutes and when something fails. All fixes are small or medium.</td></tr>
+<tr><td><a href="#2-product-owner">Product owner</a></td><td>Not as is. Could find a small loyal audience with share links and a clear pitch.</td></tr>
+<tr><td><a href="#3-marketing">Marketing</a></td><td>The current page will not convert strangers. This is the cheapest angle to fix.</td></tr>
+<tr><td><a href="#4-potential-users">Potential users</a></td><td>People who get through sign-up and a clean first import would stay. Almost none would arrive or bring anyone.</td></tr>
+<tr><td><a href="#5-architecture">Architecture</a></td><td>Supports most of the recommendations. Share links, a second import route and households each need work first.</td></tr>
+</tbody></table></div>
+<p><strong>Who it is for, besides you:</strong> people who cook from recipe sites, plan the week, and are not entirely on Apple devices. <a href="#who-it-is-for">More</a></p>
+<p><strong>What to do first:</strong> the three safety fixes in <a href="#5-architecture">Architecture</a> (an afternoon), then visible errors, then honest import results. The mockups are in <a href="review-mockups.html">review-mockups.html</a>.</p>
+</section>
+<section id="short-answer-to-the-core-question"><h2>Short answer to the core question</h2>
+<p>As it stands, ForkStack will not catch on beyond you. The reasons are about access and reach, not about features:</p>
+<ol class="changes">
+<li>A stranger cannot see it work without creating an account.</li>
+<li>A user cannot send a recipe to anyone who is not a user.</li>
+<li>The landing page sells storage ("a minimal recipe book"), which every competitor also sells, and hides the two things that are different.</li>
+<li>Import, the first thing every new user does, fails on bot-protected sites with no fallback, reports a junk result with the same green tick as a good one, and on a phone sits below the whole editor.</li>
+</ol>
+<p>The feature set itself is competitive. It matches Mealie (URL import, plan, aisle-grouped list, cook mode, PWA) without the self-hosting, and it is free with no recipe cap and no ads, which no hosted competitor found offers. That is a real opening, described under "Who it is for".</p>
+</section>
+<section id="competition"><h2>Competition</h2>
+<div class="tablewrap"><table><thead><tr><th>Tool</th><th>Where it runs</th><th>Price</th><th>Plan / list / cook mode</th><th>Why someone leaves it</th></tr></thead><tbody>
+<tr><td>Paprika</td><td>iOS, Android, Mac, Windows</td><td>One-time, paid per platform</td><td>Yes / yes / timers only</td><td>No web app, dated, pay again per device</td></tr>
+<tr><td>Mela, Crouton, Pestle</td><td>Apple only</td><td>One-time or subscription</td><td>Varies</td><td>No Android, Windows or web</td></tr>
+<tr><td>Recipe Keeper</td><td>iOS, Android, Mac, Windows</td><td>Free up to about 20 recipes, then paid</td><td>Yes / yes (aisles) / ?</td><td>Free cap, per-platform charges</td></tr>
+<tr><td>Samsung Food (Whisk)</td><td>iOS, Android, web</td><td>Free with ads; Food+ about $6.99/mo (?)</td><td>Limited free / yes / paywalled</td><td>Ads over recipes, paywall</td></tr>
+<tr><td>Copy Me That</td><td>Web, apps, extension</td><td>Free plus premium (?)</td><td>Yes / yes / ?</td><td>Reliability complaints (one source)</td></tr>
+<tr><td>AnyList</td><td>iOS, Android, web</td><td>$9.99/yr; free tier about 5 imports</td><td>Yes / yes / ?</td><td>Imports and web are paid</td></tr>
+<tr><td>JustTheRecipe</td><td>Web, iOS</td><td>Free up to 20 saves; about $13/yr (?)</td><td>No / no / no</td><td>Strip-only, save cap</td></tr>
+<tr><td>Cooked.wiki, Recipe Filter</td><td>Web, Chrome extension</td><td>Free</td><td>No</td><td>Strip-only, nothing is kept</td></tr>
+<tr><td>Plan to Eat</td><td>Web, apps</td><td>About $49–55/yr</td><td>Yes / yes / ?</td><td>Price</td></tr>
+<tr><td>Deglaze and the AI video savers</td><td>Web, apps</td><td>About $50/yr</td><td>Yes / yes / yes</td><td>Price; accuracy unproven</td></tr>
+<tr><td>Mealie, Tandoor</td><td>Self-hosted</td><td>Free</td><td>Yes / yes / yes</td><td>Needs Docker and a server</td></tr>
+<tr><td><strong>ForkStack</strong></td><td>Web, installable</td><td>Free, no cap, no ads</td><td>Yes / yes (aisles, merged, scaled) / yes (step ingredients, timers)</td><td>See this review</td></tr>
+</tbody></table></div>
+<p>Most direct competitors for a free web recipe saver:</p>
+<ul class="">
+<li><strong>Mealie</strong>: the same product, free. It loses only on needing a server.</li>
+<li><strong>JustTheRecipe / Copy Me That</strong>: free and web-based, and both let you get a clean recipe without committing to anything first. ForkStack does not.</li>
+<li><strong>Samsung Food</strong>: free, web, full feature set, but ad-supported.</li>
+<li><strong>Plan to Eat</strong>: the benchmark for plan-to-list, at about $50 a year.</li>
+</ul>
+<p>What ForkStack has that the others do not, in one place: free with no cap or ads, runs on any device with a browser, the shopping list is built from the plan with merged and scaled quantities, and cook mode shows the ingredients for each step with timers.</p>
+<p>What it lacks that is now standard: a way in from the phone share sheet or a browser extension, a shareable recipe link, search beyond titles, and import that copes when the site blocks a server fetch. AI import from video or photos is a differentiator others charge for; I would not chase it.</p>
+</section>
+<section id="who-it-is-for"><h2>Who it is for</h2>
+<p>Besides you: <strong>people who cook from recipe sites, plan the week, and do not live entirely on Apple devices.</strong> That means Android phones, Windows laptops, or a household with a mix. Mela, Crouton and Pestle exclude them; Samsung Food shows them ads; Plan to Eat charges about $50 a year; Mealie needs Docker.</p>
+<p>A second group follows from the first: <strong>two people sharing one plan and one shopping list.</strong> ForkStack cannot serve them yet because everything is keyed to one user.</p>
+<p>Not a target: people saving recipes from TikTok and Instagram. That is a paid, AI-heavy contest between funded apps.</p>
+</section>
+<section id="1-ui-ux"><h2>1. UI/UX</h2>
+<h3>Issues, by impact</h3>
+<ol class="issues">
+<li><div class="lead"><strong>Failed loads look like empty data, and failed saves look like success. <span class="seen">Seen in the app</span></strong></div><ul><li>With the API stopped, <code>/recipes</code> showed "Your cookbook is empty / Add your first recipe to get started." and no error, for an account with 12 recipes (<code>web/src/pages/RecipesPage.tsx:59</code>). A failed plan load does the same in code (<code>MealPlanPage.tsx:59</code>).</li><li>With the API stopped, ticking a shopping-list item struck it through and the count changed to "46 of 47 still to get". After the API came back and the page was reloaded it read "47 of 47 still to get". No message at any point (<code>ShoppingListPage.tsx:71</code>; plan saves do the same, <code>MealPlanPage.tsx:70</code>).</li><li>This applies at every screen width. A shopping list is used in a shop on weak signal, which is where it bites.</li></ul></li>
+<li><div class="lead"><strong>Import gives no signal about quality. <span class="seen">Seen in the app</span></strong></div><ul><li>A BBC Good Food page gave "✓ Imported 16 ingredients and 16 steps · check the quantities below". A Wikipedia article gave "✓ Imported 1 ingredients and 10 steps · check the quantities below", where the one ingredient was a paragraph of article text. Same green tick, same wording (<code>web/src/pages/RecipeFormPage.tsx:247-251</code>).</li><li>The second came from the last-resort guess, which takes list items containing a unit word and the first 10 long paragraphs (<code>src/utils/parser.py:291-313</code>). The response does not say which path was used.</li><li>A second import replaced the first in the form without asking (<code>RecipeFormPage.tsx:236-246</code>). The import card is also shown on the <strong>edit</strong> form, so one click there replaces an existing recipe's title, ingredients and steps in the form.</li><li>After saving you land on the list, not on the recipe you just made (<code>RecipeFormPage.tsx:306</code>).</li></ul></li>
+<li><div class="lead"><strong>The loop "import → plan → list → cook" takes about 10 clicks on desktop and has a dead end. <span class="seen">Seen in the app</span></strong></div><ul><li>"Add to plan" on the recipe page only opens <code>/meal-plan</code>; no request is sent and nothing is added (<code>web/src/pages/RecipeDetailPage.tsx:205-208</code>). You then add the recipe again from the plan page. On one attempt the first click did nothing visible.</li><li>The preview pane on the desktop recipes list has "Add to plan" and "Open full recipe" but no "Cook mode", so cooking is always list → recipe → cook mode.</li><li>Nothing on the plan page leads to cooking that day's recipe.</li></ul></li>
+<li><div class="lead"><strong>Cook mode shows only the ingredients matched to the current step, unscaled, and on desktop uses about a third of the screen. <span class="seen">Seen in the app</span></strong></div><ul><li>With servings set to 6 on the recipe page (600 g rice), cook mode showed "400 g cooked rice" (<code>web/src/pages/CookModePage.tsx:112-128</code>).</li><li>There is no way to see the full ingredient list from inside cook mode. The only controls are "‹ Recipe", back, and "Next step ›".</li><li>At 1920px the step sits in a centred column about 550px wide with the rest of the screen empty. A laptop or tablet on the counter has room for the whole ingredient list beside the step.</li><li>Scaling has two different controls that do not share state: a "Scale ×1" dropdown in the list preview and a − / + servings stepper on the recipe page. Neither reaches cook mode.</li><li>Timers held in component state and the stuck "Loading recipe…" on a failed fetch are from code only (<code>web/src/lib/useTimers.ts:51</code>, <code>CookModePage.tsx:20</code>); not re-checked, not observed.</li></ul></li>
+<li><div class="lead"><strong>On a phone, import is hard to find, and the empty cookbook does not offer it. <span class="seen">Seen in the app in a 390px frame</span></strong></div><ul><li>The header shows only "+" (<code>web/src/App.tsx:50-55</code>), which opens a blank form. The nav row is cramped: "Shopping list" is clipped and scrolls sideways.</li><li>The import card comes after the title, ingredients and method, above "Photo" and "Before you save" (<code>RecipeFormPage.tsx:701-730</code>; the layout is a column below <code>xl</code>, <code>:366</code>). On desktop it is at the top of the right-hand column and there is an "Import from URL" link in the header, so this is a phone problem only.</li><li>The empty state says "Add your first recipe to get started." with a "Create recipe" button to the blank form (<code>RecipesPage.tsx:377-387</code>). On desktop the preview pane beside it says "Select a recipe to preview it."</li></ul></li>
+<li><div class="lead"><strong>Shopping-list grouping has visible mistakes. <span class="seen">Seen in the app, seeded data</span></strong></div><p>Lemon juice appeared under Beverages and rigatoni under Other; "2 lb sweet potatoes" sat in an otherwise metric list. The grouping is <code>src/utils/categories.py</code> (not read). Seeded data may exaggerate this, but a first-time user judges the list by exactly these rows.</p></li>
+<li><div class="lead"><strong>Dialogs and small text miss accessibility basics.</strong></div><p>From code, not re-checked: no <code>role="dialog"</code>, focus trap or Escape on the plan and delete dialogs (<code>RecipesPage.tsx:497</code>, <code>RecipeDetailPage.tsx:368</code>); 11–12px text in <code>#9A9385</code> and <code>#B3A897</code> on cream (<code>web/tailwind.config.*</code> muted tokens), which is roughly 3:1 and 2.4:1 by estimate.</p></li>
+</ol>
+<p>What works well on desktop <span class="seen">Seen in the app</span>: the recipes list with a live preview pane, the "Cooking this week" strip, the recipe page's action row, the plan page's "to buy" panel linking to the list, and the shopping list generating itself on open.</p>
+<h3>Write-up and verdict</h3>
+<p>The screens are well made and consistent, and the details a cook notices are there: wake lock in cook mode, aisle grouping, per-step ingredients. The weakness is the first five minutes and the unhappy paths. A new user on a phone has to find import at the bottom of a form, gets no warning when the import was a guess, and is told the cookbook is empty when the network fails.</p>
+<p class="verdict"><strong>Verdict: would not catch on in this state.</strong> The quality is there for a daily user, more so on desktop than on a phone; the path to becoming one is not. All seven issues are small or medium fixes.</p>
+<h3>Changes</h3>
+<ol class="changes">
+<li>Replace every empty <code>catch</code> with a visible "Couldn't load / couldn't save — retry" state. Never render an empty state on an error. (Mockup 5.)</li>
+<li>Return where the import came from and say so: "Read from the page's recipe data" or "This site has no recipe data, so this is a best guess — check every line". Confirm before overwriting a form that already has content, and remove the import card from the edit form or put it behind "Replace from a URL". Go to the new recipe after saving. (Mockup 2.)</li>
+<li>Close the loop: "Add to plan" opens the day picker wherever it appears; add "Cook" to the list preview and to each planned day. (Mockup 8.)</li>
+<li>Cook mode: on wide screens show the full ingredient list beside the step; on phones add an "All ingredients" sheet. Use one servings control everywhere and carry its value into cook mode. (Mockups 4 and 7.)</li>
+<li>On phones, make import the first thing: the import card above the editor, an import entry in the header, and an empty state that is a URL box with "or type one in" below it. (Mockup 2.)</li>
+<li>Review the aisle rules against a real week's list.</li>
+</ol>
+<p>The redesign handoff (<code>design_handoff_forkstack_redesign/README.md</code>) is visual only. It keeps the current structure, says to keep the existing empty-state copy, and addresses none of the changes above. Its README also describes an Angular app (<code>:16</code>, <code>:299</code>), which this repo is not.</p>
+</section>
+<section id="2-product-owner"><h2>2. Product owner</h2>
+<h3>Issues, by impact</h3>
+<ol class="issues">
+<li><div class="lead"><strong>There is no way to send a recipe to a non-user.</strong></div><p>Every route except the landing and sign-in pages is behind <code>RequireAuth</code> (<code>web/src/router.tsx:27-50</code>), and <code>GET /recipes/{id}</code> needs a signed-in user (<code>src/services/recipe_service.py:95-103</code>). This is the main way a recipe tool spreads and it is absent.</p></li>
+<li><div class="lead"><strong>"Public" means "published to every other user", which is the wrong feature.</strong></div><p>The toggle reads "Public — shows in others' Discover" (<code>RecipeFormPage.tsx:410-432</code>). <code>list_all</code> returns every shareable recipe to every signed-in user (<code>recipe_service.py:72-79</code>). With one user, Discover is a permanently empty tab ("Check back later for recipes shared by the community.", <code>RecipesPage.tsx:372-375</code>). It also contradicts the landing page: "Most recipe apps want to be a social network. This one is a place to put recipes" (<code>LandingPage.tsx:155-158</code>).</p></li>
+<li><div class="lead"><strong>The product does four jobs and the pitch names one.</strong></div><p>Save, plan, shop and cook are all built. The core loop (import → plan → generate list → cook) crosses four screens, and the recipe page's own "Add to plan" does not perform the step (UI/UX 3). The plan and list are what separate this from JustTheRecipe; they should be in the pitch, in order.</p></li>
+<li><div class="lead"><strong>No route in for people who already have recipes elsewhere.</strong></div><p>Import is one URL at a time. There is no import from Paprika, Mealie or a JSON file, including ForkStack's own export (<code>AccountPage.tsx:65-85</code> writes JSON; nothing reads it).</p></li>
+<li><div class="lead"><strong>Nothing tells you whether anyone uses it.</strong></div><p>No analytics or error reporting was found in <code>web/src</code> or <code>web/index.html</code> (subagent grep, not re-checked). The only signal is the "Report a problem" form, which files a GitHub issue (<code>src/services/feedback_service.py</code>).</p></li>
+<li><div class="lead"><strong>Dead surface.</strong></div><p><code>/ingredients</code> and its table are not called by the frontend (<code>web/src/lib/api.ts</code> has no ingredients calls); <code>/recipes/search</code> exists in the API client (<code>api.ts:55-56</code>) but no page uses it; <code>README.md</code> still describes emailing PDFs (reported, not re-checked).</p></li>
+</ol>
+<h3>Write-up and verdict</h3>
+<p>The product is coherent for one person who already knows it. For anyone else it is missing the two things a recipe tool needs to travel: a link you can send, and a way to bring your existing recipes. It also carries a community feature that cannot work at this size and that the landing page argues against.</p>
+<p class="verdict"><strong>Verdict: would not catch on as is; could find a small loyal audience</strong> if it commits to "free, web-based, link in → week planned → list done" and adds share links. It will not beat funded apps on import breadth and should not try.</p>
+<h3>Changes</h3>
+<ol class="changes">
+<li><strong>Replace Discover with share links.</strong> A public read-only page per recipe that the owner turns on, with "Save to my fork-stack" for visitors. Show the source site and link to it (<code>import_source_url</code> is already stored, <code>src/models/recipe.py:32</code>), and mark the page <code>noindex</code>: the method text and photo came from someone else's site. (Mockup 3.)</li>
+<li><strong>Fix the loop</strong>: "Add to plan" adds; after planning, offer "Make the list"; from a planned day, "Cook".</li>
+<li><strong>Add a household</strong>: one shared plan and list for two or more accounts. This is the feature the second target group needs. Large; see architecture.</li>
+<li><strong>Add import from a file</strong>: ForkStack JSON first (cheap, completes the export), then Paprika and Mealie exports.</li>
+<li><strong>Add privacy-respecting analytics and a count of failed imports by domain.</strong> The second number tells you which sites to fix.</li>
+<li><strong>Cut</strong>: the Discover tab, the <code>/ingredients</code> router and table, the unused search client call. Rewrite <code>README.md</code>.</li>
+</ol>
+</section>
+<section id="3-marketing"><h2>3. Marketing</h2>
+<h3>Issues, by impact</h3>
+<ol class="issues">
+<li><div class="lead"><strong>The headline sells storage, not the difference.</strong></div><p>Eyebrow: "A minimal recipe book" (<code>LandingPage.tsx:56-58</code>). Headline: "The recipes you actually cook, in one place." (<code>:59-61</code>). The line that matches how you describe the product, "no life story before the ingredients", is the third clause of the subhead (<code>:62-66</code>). "Paste a link" first appears in the body text of the first card under the hero (<code>:93-96</code>); on a 1568×703 desktop window that text is at the very bottom edge of the first screen.</p></li>
+<li><div class="lead"><strong>Nothing can be tried, and the product shot is invented.</strong></div><p>Every button opens Clerk sign-up or sign-in (<code>:41-48</code>, <code>:68-78</code>, <code>:184-194</code>). The hero image is hand-built markup with made-up recipes (<code>:296-302</code>). JustTheRecipe and Cooked.wiki show a clean recipe before asking for anything.</p></li>
+<li><div class="lead"><strong>A shared link shows a blank card.</strong></div><p><code>web/index.html:12</code> is <code>&lt;title&gt;Fork-stack&lt;/title&gt;</code> with no meta description, Open Graph or Twitter tags. The manifest has a usable description that the page does not reuse (<code>web/public/manifest.webmanifest:4</code>).</p></li>
+<li><div class="lead"><strong>The address is a GitHub project path, and sign-in runs on a Clerk development instance.</strong></div><p>The app is served from <code>issamna.github.io/ForkStack/</code>, and <code>CLAUDE.md</code> ("Frontend deployment") states the Clerk instance is a dev one. Clerk development instances show a development badge on the sign-in form and have a user cap; I did not confirm the current cap. To a stranger, both read as "someone's test project".</p></li>
+<li><div class="lead"><strong>The name is written three ways</strong></div><p>: "Fork-stack" (<code>index.html:12</code>), "fork-stack" (landing, manifest), "ForkStack" (URL, repo).</p></li>
+<li><div class="lead"><strong>The trust claims are thin or slightly off.</strong></div><p>"Export everything, any time" (<code>LandingPage.tsx:170</code>) exports recipes only, without plans, lists or photos (<code>AccountPage.tsx:65-85</code>). The footer is a logo and a tagline (<code>:197-208</code>): no name, no privacy page, no contact. "Free" has no explanation of why or for how long.</p></li>
+</ol>
+<h3>Write-up and verdict</h3>
+<p>The copy is clean and the tone is right. The problem is what it chooses to say first. "A place to put recipes" describes fifteen competitors. "Free, no ads, no cap, works on any device, and the shopping list builds itself from the plan" describes one.</p>
+<p class="verdict"><strong>Verdict: the current page will not convert strangers</strong>, because it asks for an account before showing anything and leads with the commodity claim. This is the cheapest of the four angles to fix.</p>
+<h3>Changes</h3>
+<ol class="changes">
+<li><strong>Lead with the action and the outcome.</strong> Suggested hero (mockup 1):<ul><li>Headline: "Paste a link to any recipe and get just the ingredients and steps."</li><li>Subhead: "fork-stack saves the recipe without the article around it. You can then plan your week from what you have saved and get one shopping list for all of it."</li><li>Under the buttons: "It is free, has no ads, and has no limit on how many recipes you save."</li></ul></li>
+<li><strong>Show it working before sign-up.</strong> Step one: a real "before and after" of one page (blog on the left, clean recipe on the right) plus a public sample recipe that opens in the real recipe view and cook mode. Step two, later: a live paste box, which needs rate limiting first (see architecture 1).</li>
+<li><strong>Add link-preview tags</strong>: title, description, <code>og:image</code>, canonical. One image, made once.</li>
+<li><strong>Move to a domain</strong> and a Clerk production instance. <code>FrontendStack</code> already exists for this.</li>
+<li><strong>Pick one spelling</strong> of the name.</li>
+<li><strong>Add a footer that answers "who runs this?"</strong>: your name, a short privacy page (what is stored, where, that there are no ads or trackers), a contact address, and the source repo if it is public. Change the export claim to match, or extend the export.</li>
+</ol>
+</section>
+<section id="4-potential-users"><h2>4. Potential users</h2>
+<p>Written from the position of a home cook who was sent the link.</p>
+<h3>Issues, by impact</h3>
+<ol class="issues">
+<li><div class="lead"><strong>"I can't see it without signing up."</strong></div><p>Same evidence as marketing 2. Most people leave here.</p></li>
+<li><div class="lead"><strong>"I can't send this to my partner."</strong></div><p>Same evidence as product 1. Related: my partner and I cannot share one plan or one list; each account has its own (<code>src/services/meal_plan_service.py:20</code>, keyed by <code>user_id</code>).</p></li>
+<li><div class="lead"><strong>"The site I use didn't import, and it just told me to type it in."</strong></div><p>A blocked fetch returns "This site blocked the automatic import. You may need to add the recipe manually." (<code>src/utils/parser.py:164-168</code>). There is no second route such as importing from my own browser or pasting the text.</p></li>
+<li><div class="lead"><strong>"I'm on the recipe in my phone browser; how do I get it into the app?"</strong></div><p>The manifest has no <code>share_target</code> (<code>web/public/manifest.webmanifest</code>), and there is no bookmarklet or extension. I have to copy the address, open the app, tap "+", scroll past the editor and paste.</p></li>
+<li><div class="lead"><strong>"I have 200 recipes in Paprika."</strong></div><p>No bulk import (product 4).</p></li>
+<li><div class="lead"><strong>"What can I make with chicken?"</strong></div><p>The filter matches titles only (<code>RecipesPage.tsx:92-95</code>).</p></li>
+<li><div class="lead"><strong>"It doesn't work in the supermarket."</strong></div><p>The service worker is network-only by design (<code>web/public/sw.js:1-11</code>, <code>web/index.html:14-18</code>). The shopping list and an open recipe are the two screens used where signal is worst, and a failed tick is silent (UI/UX 1).</p></li>
+<li><div class="lead"><strong>"Who has my recipes?"</strong></div><p>No name, privacy page or contact (marketing 6). "Delete account data" removes the app's data but not the sign-in account (<code>src/services/user_service.py:20-24</code> says so in a comment; the screen wording was not re-checked), and uploaded photos stay in storage (architecture 6).</p></li>
+</ol>
+<h3>Write-up and verdict</h3>
+<p>A home cook who gets past sign-up and whose first link imports cleanly would probably like this more than what they use now, especially on Android or a laptop. Too few will reach that point: sign-up comes before any proof, the first import is a coin toss on the big sites that block server fetches, and there is no way to bring an existing collection or a second person.</p>
+<p class="verdict"><strong>Verdict: individual users who get through would stay; almost none would arrive or bring anyone.</strong> The cook who plans weekly on non-Apple devices has a real reason to pick it over the alternatives. They need to be able to find that out in under a minute.</p>
+<h3>Changes</h3>
+<ol class="changes">
+<li>A public sample recipe and share links (product 1, marketing 2).</li>
+<li><code>share_target</code> in the manifest so "Share → fork-stack" works from an installed Android app, pointing at <code>/recipes/new?import=1&amp;url=…</code>. Add a bookmarklet for desktop.</li>
+<li>A second import route for blocked sites: the bookmarklet or share target sends the page's HTML from the user's own browser, and "paste the recipe text" as the last resort.</li>
+<li>Search across ingredients and tags.</li>
+<li>Keep the current week's shopping list and the open recipe available offline, read-only, and queue ticks. This is narrower than general offline support and avoids the stale-bundle problem the code comment is worried about.</li>
+<li>The footer and privacy page (marketing 6); delete photos with the account.</li>
+</ol>
+</section>
+<section id="5-architecture"><h2>5. Architecture</h2>
+<h3>Risks, by impact</h3>
+<ol class="issues">
+<li><div class="lead"><strong>Import has one route and it is the weakest part of the core job.</strong></div><ul><li>One synchronous fetch from a Lambda, with a desktop Chrome user-agent (<code>src/utils/parser.py:18-21</code>, <code>:140-155</code>). Sites that block datacenter addresses return 403 and the user is told to type it in (<code>:164-168</code>). A challenge page served with status 200, or a page rendered by JavaScript, falls through to the heuristic or to "Couldn't find a recipe on that page." (<code>:226-236</code>).</li><li>The heuristic result carries no marker (<code>:291-313</code>), so the client cannot warn (UI/UX 2).</li><li>Fetching and parsing are one function (<code>recipe_scraper</code>, <code>:216-236</code>), so HTML from any other source (extension, share target, paste) has no entry point.</li><li><code>timeout=15</code> is per socket operation across up to 5 hops (<code>:140-155</code>), with API Gateway cutting off at 29 s. The route's catch-all returns <code>str(e)</code> to the client and logs nothing (<code>src/services/recipe_service.py:175-182</code>).</li><li>Tests cover ingredient-line parsing and the SSRF guard only; nothing exercises <code>recipe_scraper</code>, <code>_from_structured</code> or <code>bs4_scraper</code> against saved pages (<code>src/tests/unit/test_parser.py</code>, two test classes).</li></ul></li>
+<li><div class="lead"><strong>Every recipe list reads every user's recipes.</strong></div><p><code>list_all</code> and <code>search</code> scan the whole table and filter in Python (<code>recipe_service.py:72-92</code>). The table's only key is <code>recipe_id</code> (<code>infrastructure/app_stack.py:33-41</code>). The list is fetched on each visit to the recipes and plan pages. Cost and latency grow with total recipes across all users, and on-demand billing charges for every item scanned. Account deletion and the tag and ingredient lists scan too (<code>src/services/user_service.py:27-31</code>).</p></li>
+<li><div class="lead"><strong>Two access-control gaps that matter once there is a second user.</strong></div><ul><li>The shopping list reads any recipe id found in the caller's meal plan with no owner or shareable check (<code>src/services/shopping_list_service.py:55-57</code>), and the meal plan accepts any <code>recipe_id</code> (<code>src/models/meal_plan.py:9</code>). A user who knows the id of someone's private recipe can read its title and ingredients through a generated list. Ids are UUIDs, so this needs a leaked id, but it is a real hole in "private by default".</li><li>Deleting account data removes recipe rows but not their photos (<code>user_service.py:26-36</code>); the bucket is retained.</li></ul></li>
+<li><div class="lead"><strong>The recipe table can be deleted with the stack.</strong></div><p><code>RecipeTable</code> and <code>RecipeTagTable</code> set no <code>removal_policy</code> (<code>app_stack.py:33-50</code>), which in CDK means destroy; the other tables and the bucket are <code>RETAIN</code> (<code>:59</code>, <code>:69</code>, <code>:79</code>, <code>:103</code>). Point-in-time recovery is on but goes with the table.</p></li>
+<li><div class="lead"><strong>Plan and list are one item per user holding every week.</strong></div><p>Each save reads the whole item, replaces one week and writes it back with no condition (<code>src/services/meal_plan_service.py:31-34</code>, <code>shopping_list_service.py:27-31</code>). Two tabs or two devices overwrite each other, old weeks are never removed, and DynamoDB's 400 KB item limit is a ceiling that a year or two of weekly use approaches. A shared household plan would make the overwrite routine.</p></li>
+<li><div class="lead"><strong>Errors are invisible on both sides.</strong></div><p>No module logs anything (<code>src/api.py:19-26</code> configures a logger that nothing calls). The only alarm is Lambda errors (<code>app_stack.py:179-186</code>); HTTP 5xx responses returned by the app, throttles and slow requests raise nothing. The frontend swallows failures (UI/UX 1). The throttle is one bucket for everyone at 25 requests a second (<code>app_stack.py:198-201</code>), so one abusive client throttles all users, and the UI shows that as empty pages.</p></li>
+<li><div class="lead"><strong>Ingredients are free text and the scaling rules exist twice.</strong></div><p>Quantity and unit are strings (<code>src/models/recipe.py:6-9</code>, not re-checked). Scaling is implemented in <code>src/utils/quantity.py</code> and again in <code>web/src/lib/quantity.ts</code> with different handling of fractions and ranges (reported, not re-checked). The list merges on name and unit only, so "1 cup" and "200 g" of the same thing stay separate. This limits ingredient search and cross-unit merging; it does not block anything recommended above.</p></li>
+<li><div class="lead"><strong>Types are copied by hand and the build is unpinned.</strong></div><p><code>web/src/lib/types.ts</code> mirrors <code>src/models/*.py</code> manually. CI runs <code>npm install</code> with no committed lockfile (<code>.github/workflows/ci.yml:48-49</code>), so a deploy can pick up dependency versions that were never tested.</p></li>
+<li><div class="lead"><strong>The local-run instructions are wrong.</strong></div><p><code>CLAUDE.md</code> ("Running the whole app locally") describes DynamoDB Local in Docker, real Clerk sign-in and <code>./dev-local.sh --seed user_xxx</code>. The script now runs a moto mock with mock auth as a fixed local user, seeds by default, and takes <code>--no-seed</code> (<code>dev-local.sh:1-17</code>). Anyone following the document, including an agent, starts from the wrong place. Small to fix.</p></li>
+<li><div class="lead"><strong>Frontend data handling.</strong></div><p>No shared cache: each page fetches on mount and holds its own copy, which is why failures are handled differently on every page. Reported, not re-checked: all pages are imported eagerly (<code>web/src/router.tsx:3-12</code>). The Clerk issuer, API address and allowed origins are set in several places (<code>app_stack.py</code>, <code>web/src/lib/api.ts</code>, <code>frontend_stack.py</code>), so the move to a domain touches each.</p></li>
+</ol>
+<h3>Verdict</h3>
+<p><strong>The architecture supports most of what is recommended, with three exceptions.</strong></p>
+<ul class="">
+<li>Supported now, with small changes: landing page, link-preview tags, error states, import-first layout, the import quality marker, "Add to plan", cook-mode ingredients, footer, JSON import, a public sample recipe.</li>
+<li>Needs work first:<ul><li><strong>Share links and any unauthenticated endpoint</strong> need per-client rate limiting (the single global throttle is not enough) and the ownership fix in risk 3.</li><li><strong>A second import route</strong> needs fetch and parse split apart (risk 1). That is small.</li><li><strong>Households</strong> need the plan and list re-keyed (risk 5) and an owner index (risk 2). That is the one large piece.</li></ul></li>
+<li>A single Lambda with DynamoDB is a reasonable shape for this product up to a few thousand users once the scan is replaced. There is no reason to change the platform.</li>
+</ul>
+<h3>Refactors</h3>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Refactor</th><th>Effort</th><th>Unblocks</th></tr></thead><tbody>
+<tr><td>1</td><td>Set <code>RETAIN</code> on the recipe and tag tables</td><td>S</td><td>Removes the worst data-loss path</td></tr>
+<tr><td>2</td><td>Check owner or shareable when the shopping list reads a recipe; delete photos on account deletion</td><td>S</td><td>Honest "private by default"; safe second user</td></tr>
+<tr><td>3</td><td>Split <code>recipe_scraper</code> into <code>fetch(url)</code> and <code>parse(html, url)</code>; add <code>POST /recipes/parse-html</code>; return <code>source: "structured" | "heuristic"</code>; add an overall fetch deadline</td><td>S</td><td>Share target, bookmarklet, paste fallback, the quality warning</td></tr>
+<tr><td>4</td><td>Parser tests against saved HTML pages (structured data, none, challenge page, paywall)</td><td>S</td><td>Changing the parser without breaking sites</td></tr>
+<tr><td>5</td><td>Log in a global exception handler and in parse-url (domain and outcome); alarms on API 5xx, throttles and duration</td><td>S</td><td>Knowing which imports fail; knowing when it is down</td></tr>
+<tr><td>6</td><td>One fetch layer in the frontend with a shared error and retry state (a small hook, or TanStack Query)</td><td>M</td><td>UI/UX 1 everywhere at once; caching; fewer list calls</td></tr>
+<tr><td>7</td><td>Commit the lockfile and use <code>npm ci</code></td><td>S</td><td>Reproducible deploys</td></tr>
+<tr><td>8</td><td>Index recipes by <code>owner_id</code> and query instead of scanning; backfill</td><td>M</td><td>Growth past a few hundred users; share links; households</td></tr>
+<tr><td>9</td><td>Public share token on a recipe plus an unauthenticated read route, with per-IP limits (CloudFront in front, or API Gateway usage plans)</td><td>M</td><td>Share links, the public sample, a live landing demo</td></tr>
+<tr><td>10</td><td>Re-key plan and list to one item per user and week, with conditional writes and expiry of old weeks; migrate</td><td>M</td><td>Removes the size ceiling and the overwrite; prerequisite for households</td></tr>
+<tr><td>11</td><td>Domain, Clerk production instance, and one config source for issuer, API address and origins</td><td>M</td><td>A shareable address; removes the dev badge and cap</td></tr>
+<tr><td>12</td><td>Household model: shared ownership of plan, list and optionally recipes, checked per route (needs 8 and 10)</td><td>L</td><td>The two-person target group</td></tr>
+<tr><td>13</td><td>Narrow offline: cache the current week's list and the open recipe, queue ticks</td><td>M</td><td>Use in a shop and at the stove</td></tr>
+<tr><td>14</td><td>Structured ingredients (numeric quantity, unit list) with one scaling implementation; generate <code>types.ts</code> from the API schema in CI</td><td>L</td><td>Ingredient search, cross-unit merging, one source of truth</td></tr>
+</tbody></table></div>
+<p>Suggested order: 1, 2, 7 (an afternoon, removes real risk) → 3, 4, 5 (import becomes fixable and measurable) → landing page and share links (9, with 8) → 11 → 10, 12.</p>
+</section>
+<section id="checking-the-mockups-against-the-current-app"><h2>Checking the mockups against the current app</h2>
+<p>Open <code>docs/review-mockups.html</code> in a browser (double-click it; there is no build step). Each mockup has a "Now" panel and a "Proposed" panel.</p>
+<p>To see the current app yourself: run <code>./dev-local.sh</code> in one terminal and <code>cd web &amp;&amp; npm run dev</code> in another, then open <code>http://localhost:5173</code>. It signs you in as a local test user with 12 seeded recipes. Screenshots from the check on 2026-11-14 are in the session scratchpad (temporary; say if you want them copied into <code>docs/</code>).</p>
+<div class="tablewrap"><table><thead><tr><th>Mockup</th><th>Where to look</th><th>What to confirm</th><th>Checked locally?</th></tr></thead><tbody>
+<tr><td>1. Landing page</td><td><code>https://issamna.github.io/ForkStack/</code> in a private window (local mock auth skips this page)</td><td>Eyebrow "A minimal recipe book", the headline, the two buttons, every button opens a sign-up or sign-in dialog. "Paste a link" is in the first card below the hero.</td><td>Yes, signed out on production at desktop width on 2026-11-14: eyebrow, headline, buttons and product picture match. Buttons were not clicked. Phone width not seen.</td></tr>
+<tr><td>2. Import on a phone</td><td>Narrow the browser to about 390px, go to Recipes</td><td>Header shows only "+", which opens a blank form. "Import from a URL" comes after Method, above Photo.</td><td>Yes, in a 390px frame</td></tr>
+<tr><td>2b. Empty state</td><td>Run <code>./dev-local.sh --no-seed</code></td><td>"Your cookbook is empty", "Create recipe"; on desktop the pane beside it says "Select a recipe to preview it."</td><td>Yes</td></tr>
+<tr><td>2c. Import result</td><td><code>/recipes/new</code>: import a BBC Good Food recipe, then <code>https://en.wikipedia.org/wiki/Chili_con_carne</code></td><td>Both show a green "✓ Imported N ingredients and N steps · check the quantities below". The second replaces the first without asking. Do not save.</td><td>Yes</td></tr>
+<tr><td>3. Sharing</td><td>Edit a recipe, switch Visibility to Public (do not save); open the Discover tab; <code>curl -i localhost:8000/recipes/&lt;id&gt;</code></td><td>Hint "shows in others' Discover"; Discover shows "Check back later for recipes shared by the community."; the curl returns 401.</td><td>Yes</td></tr>
+<tr><td>4 and 7. Cook mode</td><td>Open Chicken Fried Rice, press + to 6 servings, press "Cook mode"</td><td>"For this step" shows 400 g rice, not 600 g. No way to see all ingredients. On a wide window most of the screen is empty.</td><td>Yes. Timers not checked.</td></tr>
+<tr><td>5. Failed load and save</td><td>Stop the API (Ctrl-C in the <code>dev-local.sh</code> terminal stops everything; to keep the data, stop only the <code>uvicorn</code> process), reload Recipes; then on Shopping list tick an item with the API down, restart it, reload</td><td>"Your cookbook is empty" with the API down. The tick shows, then is gone after reload. No message either time.</td><td>Yes</td></tr>
+<tr><td>6. Link preview</td><td>Paste the production address into a chat app's message box, or view the page source</td><td>Title "Fork-stack", no description or image tags.</td><td>Tags confirmed absent in the local page head; preview card not seen</td></tr>
+<tr><td>8. Recipes list and the loop</td><td>Recipes at desktop width: click a recipe, read the preview pane's buttons; open a recipe and press "Add to plan"</td><td>Preview has "Add to plan", "Open full recipe" and an edit icon, no "Cook mode", and a "Scale ×1" dropdown. On the recipe page "Add to plan" opens the plan page and adds nothing.</td><td>Yes</td></tr>
+</tbody></table></div>
+</section>
+</main></div>
+<!-- notes:start -->
+<style>
+.nbtn{font:600 11px system-ui,sans-serif;color:#C0563A;background:#fff;border:1px solid #E7CFBE;border-radius:10px;padding:1px 8px;margin-left:8px;cursor:pointer;opacity:.35;vertical-align:middle;white-space:nowrap}
+.nbtn:hover,.nbtn:focus,.has-note>.nbtn,td>.nbtn:hover{opacity:1}
+.has-note{box-shadow:-3px 0 0 #C0563A}
+.notebox{display:block;margin:8px 0 10px;padding:10px;background:#FFF7E0;border:1px solid #EBD9A0;border-radius:10px;font:14px system-ui,sans-serif;color:#3f3f3f;text-align:left}
+.notebox label{display:block;font-size:12px;font-weight:600;color:#6b5510;margin-bottom:4px}
+.notebox textarea{display:block;width:100%;min-height:64px;font:14px/1.4 system-ui,sans-serif;padding:8px;border:1px solid #E2DACB;border-radius:8px;resize:vertical;background:#fff;color:#222}
+.notebox .nrm{font-size:12px;color:#A8422A;background:none;border:0;padding:0;margin-top:6px;cursor:pointer;text-decoration:underline}
+#notesbar{position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 28px);background:#2E4057;color:#fff;border-radius:22px;padding:7px 8px 7px 14px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#notesbar button{font:600 12px system-ui,sans-serif;border:0;border-radius:14px;padding:5px 11px;cursor:pointer;background:#fff;color:#2E4057}
+#notesbar button.quiet{background:transparent;color:#fff;text-decoration:underline}
+#notesout{position:fixed;right:14px;bottom:64px;z-index:50;width:min(560px,calc(100vw - 28px));background:#fff;border:1px solid #d8d0c0;border-radius:12px;padding:12px;box-shadow:0 4px 14px rgba(0,0,0,.2);font:13px system-ui,sans-serif;color:#3f3f3f}
+#notesout textarea{width:100%;height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;margin-top:6px}
+@media print{#notesbar,#notesout,.nbtn{display:none}}
+</style>
+<script>
+(function(){
+  var PAGE=document.title, KEY='forkstack-notes:'+location.pathname, notes={};
+  try{notes=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(notes))}catch(e){} count()}
+  var SEL='main section>h2, main p, main li, main tbody tr, section.m>h2, section.m>p.why, .side, ul.changes li';
+  var els=[].filter.call(document.querySelectorAll(SEL),function(e){
+    if(e.closest('.frame,.phone,.preview,nav,#notesbar,#notesout')) return false;   // nothing inside a drawn screen
+    if(e.matches('p') && e.closest('.side')) return false;                           // panel notes go on the panel
+    return true;
+  });
+  function ownText(e){var c=e.cloneNode(true);[].forEach.call(c.querySelectorAll('td'),function(td,i){if(i)td.prepend(' | ')});[].forEach.call(c.querySelectorAll('.nbtn,.notebox,ul,ol,.frame,.phone,.phones,.preview'),function(x){x.remove()});return c.textContent.replace(/\s+/g,' ').trim()}
+  function idx(e,sel){var p=e.parentNode;return [].indexOf.call(p.querySelectorAll(':scope>'+sel),e)+1}
+  function where(e){
+    var sec=e.closest('section'), h=sec&&sec.querySelector('h2'), parts=[PAGE];
+    if(h) parts.push(ownText(h));
+    var card=e.closest('ol.issues>li');
+    if(e.matches('.side')) parts.push((e.querySelector('.label')||{}).textContent+' panel');
+    else if(e.closest('.side')) parts.push((e.closest('.side').querySelector('.label')||{}).textContent+' panel, bullet '+idx(e,'li'));
+    else if(card&&card===e) parts.push('issue '+idx(e,'li'));
+    else if(card) parts.push('issue '+idx(card,'li')+', bullet '+idx(e,'li'));
+    else if(e.matches('ol.changes>li')) parts.push('change '+idx(e,'li'));
+    else if(e.matches('tr')) parts.push('table row '+(e.rowIndex));
+    return parts.join(' > ');
+  }
+  var counts={};
+  els.forEach(function(e){
+    var sec=e.closest('section'), sid=sec?sec.id:'top'; counts[sid]=(counts[sid]||0)+1;
+    var id=sid+':'+counts[sid];
+    var btn=document.createElement('button'); btn.type='button'; btn.className='nbtn'; btn.textContent='+ note';
+    btn.setAttribute('aria-label','Add a note here');
+    if(e.matches('tr')) e.lastElementChild.appendChild(btn);
+    else if(e.matches('.side')){var l=e.querySelector('.label'); l?l.after(btn):e.prepend(btn)}
+    else { var sub=e.querySelector(':scope>ul,:scope>ol'); sub?e.insertBefore(btn,sub):e.appendChild(btn) }
+    var box=null;
+    function open(focus){
+      if(box){ if(focus) box.querySelector('textarea').focus(); return }
+      box=document.createElement('div'); box.className='notebox';
+      box.innerHTML='<label>Your note on this</label><textarea></textarea><button type="button" class="nrm">Remove note</button>';
+      var ta=box.querySelector('textarea'); ta.value=(notes[id]&&notes[id].note)||'';
+      ta.addEventListener('input',function(){
+        if(ta.value.trim()){notes[id]={where:where(e),text:ownText(e).slice(0,110),note:ta.value}; e.classList.add('has-note')}
+        else{delete notes[id]; e.classList.remove('has-note')}
+        save();
+      });
+      box.querySelector('.nrm').addEventListener('click',function(){delete notes[id]; e.classList.remove('has-note'); box.remove(); box=null; save()});
+      if(e.matches('tr')){var r=document.createElement('tr'), d=document.createElement('td'); d.colSpan=e.children.length; d.appendChild(box); r.appendChild(d); e.after(r); box._row=r;
+        box.querySelector('.nrm').addEventListener('click',function(){r.remove()})}
+      else if(e.matches('li,.side')){var sub=e.querySelector(':scope>ul,:scope>ol'); (sub&&e.matches('li'))?e.insertBefore(box,sub):e.appendChild(box)}
+      else e.after(box);
+      if(focus) ta.focus();
+    }
+    btn.addEventListener('click',function(){open(true)});
+    if(notes[id]){e.classList.add('has-note'); open(false)}
+  });
+  function all(){
+    var ids=Object.keys(notes); if(!ids.length) return '';
+    return ids.map(function(k){var n=notes[k];return '['+n.where+']\n  About: "'+n.text+(n.text.length>=110?'…':'')+'"\n  Note: '+n.note.trim().replace(/\n/g,'\n        ')}).join('\n\n')+'\n';
+  }
+  var bar=document.createElement('div'); bar.id='notesbar';
+  bar.innerHTML='<span id="ncount"></span><button type="button" id="ncopy">Copy all notes</button><button type="button" id="nsave">Save as file</button><button type="button" id="nshow" class="quiet">Show</button><button type="button" id="nclear" class="quiet">Clear all</button>';
+  document.body.appendChild(bar);
+  function count(){var n=Object.keys(notes).length; document.getElementById('ncount').textContent=n===1?'1 note':n+' notes'}
+  count();
+  function show(msg){
+    var o=document.getElementById('notesout'); if(!o){o=document.createElement('div'); o.id='notesout'; document.body.appendChild(o)}
+    o.innerHTML='<span></span><button type="button" style="float:right">Close</button><textarea readonly></textarea>';
+    o.querySelector('span').textContent=msg; var ta=o.querySelector('textarea'); ta.value=all()||'No notes yet. Use a "+ note" button next to any item.';
+    o.querySelector('button').onclick=function(){o.remove()}; return ta;
+  }
+  document.getElementById('nshow').onclick=function(){show('All your notes on this page:')};
+  document.getElementById('ncopy').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    function fallback(){var ta=show('Copying was blocked. Select this text and copy it:'); ta.select(); try{document.execCommand('copy')}catch(e){}}
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){var b=document.getElementById('ncopy'); b.textContent='Copied'; setTimeout(function(){b.textContent='Copy all notes'},1500)},fallback); else fallback();
+  };
+  document.getElementById('nsave').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+    a.download=PAGE.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-notes.txt'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  var armed=false;
+  document.getElementById('nclear').onclick=function(){
+    var b=this; if(!armed){armed=true; b.textContent='Click again to delete all notes'; setTimeout(function(){armed=false; b.textContent='Clear all'},4000); return}
+    notes={}; save(); location.reload();
+  };
+  window.__notes={els:els.length,all:all};
+})();
+</script>
+<!-- notes:end -->
+</body></html>

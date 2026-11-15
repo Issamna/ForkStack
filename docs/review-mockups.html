@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForkStack review mockups</title>
+<style>
+  :root{
+    --paper:#FBF7EF; --card:#fff; --cardalt:#FDFAF5; --primary:#2E4057; --body:#4A4A4A;
+    --terracotta:#C0563A; --tint:#F6EDE3; --tline:#E7CFBE; --line:#EDE4D5; --field:#E2DACB;
+    --muted:#7d766a; --accent:#A8C686; --sage:#6C7A61; --danger:#A8422A; --dangerbg:#FDF3F0; --dangerline:#EBCFC6;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f1ece2;color:var(--body);font:15px/1.5 var(--sans)}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 16px 80px}
+  h1{font:600 30px/1.2 var(--serif);color:var(--primary);margin:0 0 6px}
+  .lede{max-width:70ch;margin:0 0 8px}
+  .note{font-size:13px;color:var(--muted);max-width:75ch}
+  nav.toc{margin:18px 0 8px;display:flex;flex-wrap:wrap;gap:8px}
+  nav.toc a{font-size:13px;color:var(--primary);background:#fff;border:1px solid var(--line);border-radius:20px;padding:5px 12px;text-decoration:none}
+  section.m{margin-top:44px}
+  section.m>h2{font:600 22px/1.25 var(--serif);color:var(--primary);margin:0 0 4px}
+  section.m>p.why{margin:0 0 14px;max-width:80ch}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  @media(max-width:860px){.pair{grid-template-columns:1fr}}
+  .side{min-width:0}
+  .label{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 10px;border-radius:4px;margin-bottom:8px}
+  .label.now{background:#e3ddd0;color:#5c564b}
+  .label.new{background:var(--primary);color:#fff}
+  .src{font-size:12px;color:var(--muted);margin:8px 0 0}
+  .src code{font:12px ui-monospace,Menlo,Consolas,monospace;background:#e9e3d6;padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+  .obs{font-size:13px;color:#5c564b;margin:10px 0 0;max-width:85ch}
+  .changes{margin:14px 0 0;padding-left:20px;max-width:85ch}
+  .changes li{margin:3px 0}
+
+  /* frames */
+  .frame{background:var(--paper);border:1px solid #d8d0c0;border-radius:12px;overflow:hidden}
+  .bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#e9e3d6;border-bottom:1px solid #d8d0c0;font-size:11px;color:#6b6558}
+  .bar i{width:9px;height:9px;border-radius:50%;background:#cbc3b2;display:inline-block}
+  .bar span{margin-left:8px;background:#fff;border-radius:10px;padding:2px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .pad{padding:22px}
+  .phone{width:300px;max-width:100%;margin:0 auto;background:var(--paper);border:8px solid #2b2b2b;border-radius:30px;overflow:hidden}
+  .phone .pad{padding:14px}
+  .phones{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+
+  /* app pieces */
+  .eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--sage);margin:0}
+  .hero-h{font:600 34px/1.06 var(--serif);color:var(--primary);margin:12px 0 0;letter-spacing:-.01em}
+  .sub{margin:14px 0 0;color:#6E675E;font-size:15px}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .btn{display:inline-block;border-radius:24px;padding:10px 20px;font-weight:600;font-size:14px;border:1px solid transparent;white-space:nowrap}
+  .btn.p{background:var(--terracotta);color:#fff}
+  .btn.o{background:#fff;border-color:var(--field);color:var(--primary)}
+  .btn.sm{padding:6px 14px;font-size:13px}
+  .fine{font-size:12.5px;color:var(--muted);margin:12px 0 0}
+  .hdr{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);font-size:13px;color:var(--primary)}
+  .hdr b{font-family:var(--serif)}
+  .hdr .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .logo{width:22px;height:22px;border-radius:6px;background:var(--terracotta);display:inline-block;flex:none}
+  .plus{width:34px;height:34px;border-radius:50%;background:var(--terracotta);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:20px;font-weight:600}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+  .dark{background:var(--primary);color:var(--paper);border-radius:12px;padding:14px}
+  .dark h4{font:600 17px var(--serif);margin:0}
+  .dark p{font-size:12px;color:var(--accent);margin:2px 0 0}
+  .input{display:flex;align-items:center;height:36px;border:1px solid var(--field);border-radius:18px;background:#fff;padding:0 14px;font-size:13px;color:#8c8578;overflow:hidden;white-space:nowrap}
+  .dark .input{background:rgba(255,255,255,.08);border-color:rgba(168,198,134,.4);color:rgba(251,247,239,.6)}
+  .skel{height:34px;border:1px solid var(--field);border-radius:8px;background:#fff;margin-top:8px;display:flex;align-items:center;padding:0 10px;font-size:12px;color:#a9a296}
+  .h3{font:600 17px var(--serif);color:var(--primary);margin:0}
+  .meta{font-size:12px;color:var(--muted);margin:2px 0 0}
+  .center{text-align:center}
+  .gap{height:12px}
+  .fade{height:44px;background:repeating-linear-gradient(180deg,#f0e9dc 0 8px,transparent 8px 16px);opacity:.8;border-radius:6px;margin:8px 0}
+  .callout{font-size:11px;font-weight:700;color:var(--danger);text-align:center;margin:6px 0}
+  .warn{background:#FFF7E0;border:1px solid #EBD9A0;color:#6b5510;border-radius:10px;padding:10px 12px;font-size:13px}
+  .ok{background:#EDF0E6;border:1px solid #DCE2CE;color:#3f4a36;border-radius:10px;padding:10px 12px;font-size:13px}
+  .err{background:var(--dangerbg);border:1px solid var(--dangerline);color:var(--danger);border-radius:10px;padding:10px 12px;font-size:13px}
+  ul.ing{list-style:none;margin:8px 0 0;padding:0;font-size:13px}
+  ul.ing li{padding:5px 0;border-bottom:1px solid #F5EFE5}
+  ul.ing b{color:var(--primary)}
+  .chip{display:inline-block;font-size:11px;background:var(--tint);color:var(--terracotta);border-radius:10px;padding:2px 9px;font-weight:600}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .tabs span,.hdr>span,.hdr b{white-space:nowrap}
+  .hdr{overflow:hidden}
+  .tabs span{font-size:12px;border:1px solid var(--field);border-radius:14px;padding:3px 10px;background:#fff}
+  .tabs span.on{background:var(--terracotta);border-color:var(--terracotta);color:#fff}
+  .cook{background:var(--primary);color:var(--paper)}
+  .cook .step{font:600 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .cook p.t{font-size:17px;line-height:1.45;margin:10px 0 0}
+  .cook .box{border:1px solid rgba(168,198,134,.4);background:rgba(255,255,255,.07);border-radius:10px;padding:10px;margin-top:14px;font-size:13px}
+  .cook .box small{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+  .cook .row{display:flex;gap:8px;margin-top:14px}
+  .cook .row span{flex:1;text-align:center;border:1px solid rgba(251,247,239,.35);border-radius:18px;padding:7px 0;font-size:13px}
+  .cook .row span.f{background:var(--accent);color:var(--primary);border-color:var(--accent);font-weight:600}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  @media(max-width:520px){.split{grid-template-columns:1fr}}
+  .blog{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:11px;color:#9a9385}
+  .blog .ad{background:#eee;border:1px dashed #ccc;text-align:center;padding:8px;margin:6px 0;font-size:10px;letter-spacing:.1em}
+  .blog .ln{height:6px;background:#e9e4da;border-radius:3px;margin:5px 0}
+  .preview{background:#fff;border:1px solid #d8d0c0;border-radius:10px;overflow:hidden;max-width:380px}
+  .preview .img{height:120px;background:linear-gradient(135deg,var(--tint),var(--tline));display:flex;align-items:center;justify-content:center;font:600 20px var(--serif);color:var(--primary);text-align:center;padding:0 12px}
+  .preview .noimg{height:120px;background:#eee;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:12px}
+  .preview .tx{padding:10px 12px}
+  .preview .tx b{display:block;color:#222;font-size:14px}
+  .preview .tx span{display:block;font-size:12px;color:#777}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ForkStack review mockups</h1>
+  <p class="lede">Before and after sketches for the highest-impact suggestions in <a href="forkstack-review.md">forkstack-review.md</a>.</p>
+  <p class="note">"Now" panels are simplified redrawings with the real wording, not screenshots. Panels 2 to 5, 7 and 8 were checked against the app running locally on 2026-11-14 (desktop at 1920px; phone as a 390px frame). Panel 1 was checked against the production landing page, signed out, at desktop width. "Proposed" panels show structure and wording, not final visual design, and each has a note on what it costs. Notes under the panels are commentary; nothing inside a frame is commentary. Fonts here are system fonts, not the app's.</p>
+  <nav class="toc">
+    <a href="#m1">1. Landing page</a><a href="#m2">2. Import on a phone</a><a href="#m3">3. Sharing a recipe</a><a href="#m4">4. Cook mode</a><a href="#m5">5. Failed load and save</a><a href="#m6">6. Link preview</a><a href="#m7">7. Cook mode on desktop</a><a href="#m8">8. Recipes list on desktop</a>
+  </nav>
+
+  <!-- 1 -->
+  <section class="m" id="m1">
+    <h2>1. Landing page</h2>
+    <p class="why">The current headline sells storage, which every competitor sells. "Paste a link" first appears in a card under the hero, and nothing can be seen without an account.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="frame">
+          <div class="bar"><i></i><i></i><i></i><span>issamna.github.io/ForkStack/</span></div>
+          <div class="pad">
+            <p class="eyebrow">A minimal recipe book</p>
+            <p class="hero-h">The recipes you actually cook, in one place.</p>
+            <p class="sub">fork-stack keeps your recipes, plans your week, and hands you the shopping list. No feed, no ads, no life story before the ingredients — just the food you make.</p>
+            <div class="btns"><span class="btn p">Start your recipe book</span><span class="btn o">I already have one</span></div>
+            <p class="fine">Free, and private by default. Import your first recipe from a URL in about a minute.</p>
+          </div>
+        </div>
+        <p class="obs">Both buttons open the sign-up or sign-in dialog (from the code; they were not clicked). The product picture beside the hero is hand-built markup with made-up recipes.</p>
+        <p class="src">Source: <code>web/src/pages/LandingPage.tsx:56-82</code>, product shot <code>:296-302</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="frame">
+          <div class="bar"><i></i><i></i><i></i><span>your-domain.example</span></div>
+          <div class="pad">
+            <p class="eyebrow">Recipes without the blog post</p>
+            <p class="hero-h" style="font-size:29px">Paste a link to any recipe and get just the ingredients and steps.</p>
+            <p class="sub">fork-stack saves the recipe without the article around it. You can then plan your week from what you have saved and get one shopping list for all of it.</p>
+            <div class="btns"><span class="btn p">See a sample recipe</span><span class="btn o">Start free</span></div>
+            <p class="fine">It is free, has no ads, and has no limit on how many recipes you save.</p>
+            <div class="split">
+              <div class="blog" style="border-style:dashed;display:flex;align-items:center;justify-content:center;text-align:center;min-height:130px">A real screenshot of the source page for this recipe goes here, with the site's name.
+              </div>
+              <div class="card" style="padding:10px">
+                <b style="font:600 14px var(--serif);color:var(--primary)">Chicken Fried Rice</b>
+                <p class="meta">30 min · serves 4</p>
+                <ul class="ing"><li><b>400 g</b> cooked rice</li><li><b>300 g</b> chicken thigh</li><li><b>3</b> eggs</li></ul>
+                <p class="meta" style="margin-top:6px">1. Use rice cooked the day before…</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="obs">What it costs: Needs a public sample recipe, which means one read route that works without sign-in. The side-by-side needs a real screenshot of a source page, shown with that site's name.</p>
+        <ul class="changes">
+          <li>The headline says what you do and what you get.</li>
+          <li>The primary button opens a real, public sample recipe (including cook mode), with no account.</li>
+          <li>The before-and-after uses one real page, shown with the source's name.</li>
+          <li>The line under the buttons states what no hosted competitor found offers together: free, no ads, no cap.</li>
+          <li>A live "paste your own link" box can replace the sample later, once unauthenticated requests are rate limited.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="m" id="m2">
+    <h2>2. Import on a phone, and import results</h2>
+    <p class="why">Import is the first thing a new user does. On a phone it sits below the whole editor, and at any width the result message is the same whether the recipe was read properly or guessed. On desktop the card is already at the top of the right-hand column, so the layout change is for phones; the result states are for every width.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="phones">
+          <div class="phone">
+            <div class="hdr"><span class="logo"></span><span>Recipes</span><span>Meal plan</span><span class="sp"><span class="plus">+</span></span></div>
+            <div class="pad center">
+              <div class="gap"></div>
+              <p class="h3">Your cookbook is empty</p>
+              <p class="meta">Add your first recipe to get started.</p>
+              <div class="gap"></div>
+              <span class="btn p sm">Create recipe</span>
+            </div>
+          </div>
+          <div class="phone">
+            <div class="pad">
+              <p class="h3">New recipe</p>
+              <div class="skel">Title</div><div class="skel">Ingredients…</div><div class="skel">Steps…</div>
+              <div class="fade"></div>
+              <div class="dark">
+                <h4>Import from a URL</h4>
+                <p>Paste a recipe page and we’ll pull out the parts.</p>
+                <div class="input" style="margin-top:10px">https://…</div>
+                <p style="margin-top:8px">✓ Imported 1 ingredients and 10 steps · check the quantities below</p>
+              </div>
+              <div class="skel">Photo</div>
+            </div>
+          </div>
+        </div>
+        <p class="obs">At this width the header has no import button, and both routes open a blank form. The import card comes after title, ingredients and method. The message shown is the real result for a Wikipedia article: the one "ingredient" was a paragraph of article text. A real recipe page gets the same tick.</p>
+        <p class="src">Source: <code>web/src/App.tsx:50-55</code>, <code>web/src/pages/RecipesPage.tsx:377-387</code>, <code>web/src/pages/RecipeFormPage.tsx:701-730</code> and <code>:247-251</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="phones">
+          <div class="phone">
+            <div class="hdr"><span class="logo"></span><span>Recipes</span><span>Meal plan</span><span class="sp"><span class="plus">+</span></span></div>
+            <div class="pad">
+              <p class="h3">Add your first recipe</p>
+              <p class="meta">Paste the address of any recipe page.</p>
+              <div class="gap"></div>
+              <div class="input">https://…</div>
+              <div class="gap"></div>
+              <span class="btn p sm">Import</span>
+              <p class="meta" style="margin-top:12px"><u>or type one in yourself</u></p>
+              <p class="meta" style="margin-top:12px">If you install the app, you can also use Share in your browser and choose fork-stack.</p>
+            </div>
+          </div>
+          <div class="phone">
+            <div class="pad">
+              <div class="dark">
+                <h4>Import from a URL</h4>
+                <div class="input" style="margin-top:10px">en.wikipedia.org/wiki/Chili_con_carne</div>
+              </div>
+              <div class="gap"></div>
+              <div class="warn">This page has no recipe data, so this is a best guess at the ingredients and steps. Check every line before saving.</div>
+              <div class="gap"></div>
+              <div class="skel" style="color:var(--primary)">Chili con carne - Wikipedia</div><div class="skel">Chili con carne is a spicy stew…</div>
+              <div class="gap"></div>
+              <p class="meta">When a site blocks the import, the message is:</p>
+              <div class="err">This site blocked our import. Open the recipe in your browser and use Share, then fork-stack, or paste the recipe text here.</div>
+            </div>
+          </div>
+        </div>
+        <p class="obs">What it costs: The result states need the import response to say which path produced the result, which is a backend change. The blocked message can only offer Share or paste once those routes exist.</p>
+        <ul class="changes">
+          <li>The empty cookbook is an import box. Typing one in is the second option.</li>
+          <li>On the new-recipe page, the import card sits above the editor at phone widths.</li>
+          <li>Three result states: read from recipe data (green), best guess (amber, as shown), blocked (with two ways forward).</li>
+          <li>After saving, open the new recipe, not the list.</li>
+          <li>Ask before an import replaces a form that already has content, and take the import card off the edit form.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="m" id="m3">
+    <h2>3. Sharing a recipe</h2>
+    <p class="why">A recipe link sent to a non-user lands on sign-in. "Public" publishes to a community tab that is empty and that the landing page argues against.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="frame">
+          <div class="bar"><i></i><i></i><i></i><span>…/ForkStack/recipes/3f2a…</span></div>
+          <div class="pad center">
+            <div class="card" style="max-width:260px;margin:0 auto">
+              <p class="h3">Sign in</p>
+              <p class="meta">to continue to fork-stack</p>
+              <div class="skel">Email address</div>
+              <div class="gap"></div><span class="btn p sm">Continue</span>
+            </div>
+          </div>
+        </div>
+        <div class="gap"></div>
+        <div class="frame"><div class="pad">
+          <p class="meta">In the editor:</p>
+          <p style="margin:4px 0 0"><b style="color:var(--primary)">Visibility: Public</b> <span class="meta">shows in others’ Discover</span></p>
+          <div class="tabs"><span>Mine 12</span><span>Shared 3</span><span class="on">Discover</span></div>
+          <p class="meta" style="margin-top:10px">Check back later for recipes shared by the community.</p>
+        </div></div>
+        <p class="obs">The sign-in screen is what a friend gets from a recipe link. This comes from the route guard and a 401 from the API; the Clerk screen itself was not seen.</p>
+        <p class="src">Source: <code>web/src/router.tsx:27-50</code>, <code>web/src/pages/RecipeFormPage.tsx:410-432</code>, <code>web/src/pages/RecipesPage.tsx:328-334</code> and <code>:372-375</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="frame">
+          <div class="bar"><i></i><i></i><i></i><span>your-domain.example/r/chicken-fried-rice-3f2a</span></div>
+          <div class="hdr"><span class="logo"></span><b>fork-stack</b><span class="sp"><span class="btn p sm">Save to my fork-stack</span></span></div>
+          <div class="pad">
+            <p class="hero-h" style="font-size:26px;margin:0">Chicken Fried Rice</p>
+            <p class="meta">30 min · serves 4 · shared by (your name) · from <u>(the source site)</u></p>
+            <ul class="ing"><li><b>400 g</b> cooked rice</li><li><b>300 g</b> chicken thigh</li><li><b>3</b> eggs</li></ul>
+            <div class="btns"><span class="btn o sm">Cook mode</span><span class="btn o sm">Print</span></div>
+            <p class="fine">fork-stack is a free recipe book with no ads. Saving this recipe lets you add it to a week's plan.</p>
+          </div>
+        </div>
+        <div class="gap"></div>
+        <div class="frame"><div class="pad">
+          <p class="meta">In the editor and on the recipe page:</p>
+          <p style="margin:4px 0 0"><b style="color:var(--primary)">Share link: On</b> <span class="meta">anyone with the link can view</span></p>
+          <div class="input" style="margin-top:8px">your-domain.example/r/chicken-fried-rice-3f2a &nbsp; <b style="color:var(--terracotta)">Copy</b></div>
+        </div></div>
+        <p class="obs">What it costs: The largest item on this page: a public route, a share token, rate limiting for requests without sign-in, and a decision about showing another site's method text.</p>
+        <ul class="changes">
+          <li>One switch per recipe. Off by default, which keeps "private by default" true.</li>
+          <li>The page credits and links the source site and is not indexed by search engines.</li>
+          <li>"Save to my fork-stack" is the sign-up prompt, shown to someone who already wants the recipe.</li>
+          <li>The Discover tab and the "Public" wording are removed.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="m" id="m4">
+    <h2>4. Cook mode on a phone</h2>
+    <p class="why">Cook mode shows only the ingredients matched to the current step, at the original quantities. On the recipe page, "Add to plan" opens the plan without adding anything.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="phone cook">
+          <div class="pad">
+            <p style="font-size:12px;margin:0;opacity:.8">‹ Recipe</p>
+            <div class="gap"></div>
+            <p class="step">Step 1 of 3</p>
+            <p class="t">Use rice cooked the day before -- fresh rice steams instead of frying.</p>
+            <div class="box"><small>For this step</small><b>400 g</b> cooked rice</div>
+            <div class="row"><span>‹</span><span class="f">Next step ›</span></div>
+          </div>
+        </div>
+        <p class="obs">Seen locally: the recipe page was set to 6 servings and showed 600 g. Cook mode showed the amount for 4. The other 7 ingredients cannot be reached from this screen.</p>
+        <p class="src">Source: <code>web/src/pages/CookModePage.tsx:112-128</code>; "Add to plan" link <code>web/src/pages/RecipeDetailPage.tsx:205-208</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="phone cook">
+          <div class="pad">
+            <p style="font-size:12px;margin:0;opacity:.8;display:flex;justify-content:space-between"><span>‹ Recipe</span><span>Serves 6</span></p>
+            <div class="gap"></div>
+            <p class="step">Step 1 of 3</p>
+            <p class="t">Use rice cooked the day before -- fresh rice steams instead of frying.</p>
+            <div class="box"><small>For this step</small><b>600 g</b> cooked rice</div>
+            <div class="row"><span>All ingredients (8)</span></div>
+            <div class="row"><span>‹</span><span class="f">Next step ›</span></div>
+          </div>
+        </div>
+        <p class="obs">What it costs: Small: pass the servings into cook mode and add one sheet.</p>
+        <ul class="changes">
+          <li>"All ingredients" opens the full list as a sheet over the step.</li>
+          <li>Quantities follow the servings chosen on the recipe page, and the header says which.</li>
+          <li>Running timers survive leaving and returning to cook mode (from the code; timers were not checked in the running app).</li>
+          <li>On the recipe page, "Add to plan" opens the day picker that the recipes list already has.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="m" id="m5">
+    <h2>5. Failed load and failed save</h2>
+    <p class="why">When the recipe list fails to load, the page says the cookbook is empty. When a shopping-list tick fails to save, nothing is shown and the tick is gone on the next load.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="phones">
+          <div class="phone"><div class="pad center">
+            <div class="gap"></div><p class="h3">Your cookbook is empty</p><p class="meta">Add your first recipe to get started.</p><div class="gap"></div><span class="btn p sm">Create recipe</span>
+          </div></div>
+          <div class="phone"><div class="pad">
+            <p class="h3">Shopping list</p><span class="chip">Produce</span>
+            <ul class="ing"><li>☑ <s>2 lb sweet potatoes</s></li><li>☑ <s>1 shallot</s></li><li>☐ 2 garlic cloves</li></ul>
+          </div></div>
+        </div>
+        <p class="obs">Seen locally with the API stopped, on an account with 12 recipes. The ticks looked saved and were gone after a reload.</p>
+        <p class="src">Source: <code>web/src/pages/RecipesPage.tsx:59</code>, <code>web/src/pages/ShoppingListPage.tsx:37</code> and <code>:71</code>, <code>web/src/pages/MealPlanPage.tsx:59</code> and <code>:70</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="phones">
+          <div class="phone"><div class="pad">
+            <div class="gap"></div>
+            <div class="err">We couldn't load your recipes. Check your connection and try again.</div>
+            <div class="gap"></div><div class="center"><span class="btn o sm">Try again</span></div>
+          </div></div>
+          <div class="phone"><div class="pad">
+            <p class="h3">Shopping list</p>
+            <div class="warn" style="margin:8px 0">2 changes are not saved yet. We'll retry when you're back online. <u>Retry now</u></div>
+            <span class="chip">Produce</span>
+            <ul class="ing"><li>☑ <s>2 lb sweet potatoes</s></li><li>☑ <s>1 shallot</s></li><li>☐ 2 garlic cloves</li></ul>
+          </div></div>
+        </div>
+        <p class="obs">What it costs: Medium: one shared fetch layer so every page reports failures the same way. Retrying queued ticks needs care if the list was regenerated in between.</p>
+        <ul class="changes">
+          <li>A failed load shows an error, not the empty-cookbook screen.</li>
+          <li>Unsaved ticks stay on screen, are counted, and are retried.</li>
+          <li>One shared piece of code handles this for recipes, plan and list.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section class="m" id="m6">
+    <h2>6. Link preview</h2>
+    <p class="why">The page has a title and nothing else, so a shared link carries no description or picture.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="preview"><div class="noimg">no image</div><div class="tx"><b>Fork-stack</b><span>issamna.github.io</span></div></div>
+        <p class="src">Source: <code>web/index.html:12</code> (no description or Open Graph tags)</p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="preview"><div class="img" style="background:var(--tint);font-size:17px">Paste a link to any recipe and get just the ingredients and steps.</div><div class="tx"><b>fork-stack: recipes without the blog post</b><span>Save recipes from any site, plan your week, and get one shopping list. Free, no ads.</span><span>your-domain.example</span></div></div>
+        <p class="obs">What it costs: Small: tags in index.html and one image. A separate preview per shared recipe needs tags written by a server, which GitHub Pages cannot do.</p>
+        <ul class="changes">
+          <li>Add a description, Open Graph title, description and image, and a canonical address to <code>web/index.html</code>.</li>
+          <li>Use one spelling of the name everywhere.</li>
+          
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section class="m" id="m7">
+    <h2>7. Cook mode on desktop</h2>
+    <p class="why">On a laptop or tablet, cook mode puts one step in a narrow centred column and leaves the rest of the screen empty, while the ingredient list stays out of reach.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="frame cook" style="border-color:#1f2c3d">
+          <div class="pad" style="min-height:330px;display:flex;flex-direction:column">
+            <p style="font-size:12px;margin:0;opacity:.8;display:flex;justify-content:space-between"><span>‹ Recipe</span><span class="chip" style="background:var(--accent);color:var(--primary)">COOK MODE</span></p>
+            <div style="width:46%;margin:14px auto 0;flex:1;display:flex;flex-direction:column">
+              <p class="step">Step 1 of 3</p>
+              <p style="font:600 15px var(--serif);margin:2px 0 0">Chicken Fried Rice</p>
+              <p class="t" style="font-size:13px">Use rice cooked the day before -- fresh rice steams instead of frying.</p>
+              <div class="box" style="font-size:12px"><small>For this step</small><b>400 g</b> cooked rice</div>
+              <div style="flex:1"></div>
+              <div class="row"><span style="flex:0 0 34px">‹</span><span class="f">Next step ›</span></div>
+            </div>
+          </div>
+        </div>
+        <p class="src">Seen locally at 1920px. Source: <code>web/src/pages/CookModePage.tsx:112-128</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="frame cook" style="border-color:#1f2c3d">
+          <div class="pad" style="min-height:330px">
+            <p style="font-size:12px;margin:0;opacity:.8;display:flex;justify-content:space-between"><span>‹ Recipe</span><span>Serves 4 &nbsp;−&nbsp; +</span></p>
+            <div style="display:grid;grid-template-columns:38% 1fr;gap:18px;margin-top:14px">
+              <div class="box" style="margin-top:0;font-size:12px;line-height:1.9">
+                <small>Ingredients</small>
+                <b style="color:var(--accent)">400 g cooked rice</b><br>300 g chicken thigh<br>3 eggs<br>150 g frozen peas<br>3 tbsp soy sauce<br>2 spring onions<br>1 tbsp sesame oil<br>2 garlic cloves
+              </div>
+              <div style="display:flex;flex-direction:column">
+                <p class="step">Step 1 of 3</p>
+                <p style="font:600 15px var(--serif);margin:2px 0 0">Chicken Fried Rice</p>
+                <p class="t" style="font-size:15px">Use rice cooked the day before -- fresh rice steams instead of frying.</p>
+                <div style="flex:1;min-height:60px"></div>
+                <div class="row"><span style="flex:0 0 34px">‹</span><span class="f">Next step ›</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="obs">What it costs: Small to medium: a second layout for wide screens. It puts more on screen at once, which works against showing one step at a time on a small laptop.</p>
+        <ul class="changes">
+          <li>From about 900px wide, the full ingredient list stays on screen and the ones for the current step are highlighted.</li>
+          <li>Quantities use the servings chosen on the recipe page, and can be changed here. The panel shows the recipe at its saved 4 servings.</li>
+          <li>The step text gets larger; it is read from across a kitchen.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 -->
+  <section class="m" id="m8">
+    <h2>8. Recipes list on desktop</h2>
+    <p class="why">The desktop list with its preview pane is the strongest screen in the app. Going from a recipe to the plan to cooking takes about ten clicks, for two reasons: the recipe page's "Add to plan" adds nothing, and the preview has no way into cook mode.</p>
+    <div class="pair">
+      <div class="side">
+        <span class="label now">Now</span>
+        <div class="frame">
+          <div class="hdr"><span class="logo"></span><span>Recipes</span><span>Meal plan</span><span>Shopping list</span><span class="sp"><span class="btn o sm">Import from URL</span><span class="btn p sm">+ Add recipe</span></span></div>
+          <div class="pad" style="padding:12px;display:grid;grid-template-columns:34% 1fr;gap:10px">
+            <div class="card" style="padding:8px;font-size:12px">
+              <div class="input" style="height:28px;font-size:11px">Filter 12 recipes</div>
+              <div class="tabs" style="margin-top:6px"><span class="on">Mine 12</span><span>Shared 3</span><span>Discover</span></div>
+              <p class="meta" style="margin-top:8px">Chicken Fried Rice <span class="chip" style="background:var(--accent);color:var(--primary)">THU</span></p>
+              <p class="meta" style="background:var(--tint);border-radius:6px;padding:3px 5px;color:var(--primary)">Charred Broccoli with Garlic</p>
+              <p class="meta">White Bean Chili</p>
+            </div>
+            <div class="card" style="padding:10px">
+              <p class="h3" style="font-size:15px">Charred Broccoli with Garlic</p>
+              <div class="btns" style="margin-top:8px"><span class="btn p sm">Add to plan</span><span class="btn o sm">Open full recipe</span><span class="btn o sm">✎</span></div>
+              <p class="meta" style="margin-top:8px">Ingredients · 5 &nbsp; <span style="border:1px solid var(--field);border-radius:4px;padding:0 4px">Scale ×1 ▾</span></p>
+              <p class="meta">500 g broccoli · 3 garlic cloves…</p>
+            </div>
+          </div>
+        </div>
+        <p class="obs">The preview has no "Cook". On the full recipe page, "Add to plan" opens the Meal plan page and adds nothing.</p>
+        <p class="src">Seen locally at 1920px. Source: <code>web/src/pages/RecipesPage.tsx</code> (preview pane), <code>web/src/pages/RecipeDetailPage.tsx:205-208</code></p>
+      </div>
+      <div class="side">
+        <span class="label new">Proposed</span>
+        <div class="frame">
+          <div class="hdr"><span class="logo"></span><span>Recipes</span><span>Meal plan</span><span>Shopping list</span><span class="sp"><span class="btn o sm">Import from URL</span><span class="btn p sm">+ Add recipe</span></span></div>
+          <div class="pad" style="padding:12px;display:grid;grid-template-columns:34% 1fr;gap:10px">
+            <div class="card" style="padding:8px;font-size:12px">
+              <div class="input" style="height:28px;font-size:11px">Filter 12 recipes</div>
+              <div class="tabs" style="margin-top:6px"><span class="on">Mine 12</span><span>Shared 3</span><span>Discover</span></div>
+              <p class="meta" style="margin-top:8px">Chicken Fried Rice <span class="chip" style="background:var(--accent);color:var(--primary)">THU</span></p>
+              <p class="meta" style="background:var(--tint);border-radius:6px;padding:3px 5px;color:var(--primary)">Charred Broccoli with Garlic</p>
+              <p class="meta">White Bean Chili</p>
+            </div>
+            <div class="card" style="padding:10px">
+              <p class="h3" style="font-size:15px">Charred Broccoli with Garlic</p>
+              <div class="btns" style="margin-top:8px"><span class="btn p sm">Add to plan ▾</span><span class="btn o sm">Cook</span><span class="btn o sm">Open full recipe</span><span class="btn o sm">✎</span></div>
+              <div class="card" style="margin-top:6px;padding:6px 8px;font-size:11px;max-width:210px">Mon · Tue · <b style="color:var(--terracotta)">Wed</b> · Thu · Fri · Sat · Sun<br>Dinner ▾</div>
+              <p class="meta" style="margin-top:8px">Ingredients · 5 &nbsp; <span style="border:1px solid var(--field);border-radius:4px;padding:0 4px">Scale ×1 ▾</span></p>
+              <p class="meta">500 g broccoli · 3 garlic cloves…</p>
+            </div>
+          </div>
+        </div>
+        <p class="obs">What it costs: Small: reuse the day picker the recipes list already has. It adds one button to the preview row.</p>
+        <ul class="changes">
+          <li>"Add to plan" opens the day picker in place, here and on the full recipe page.</li>
+          <li>"Cook" is one click from the list.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+<!-- notes:start -->
+<style>
+.nbtn{font:600 11px system-ui,sans-serif;color:#C0563A;background:#fff;border:1px solid #E7CFBE;border-radius:10px;padding:1px 8px;margin-left:8px;cursor:pointer;opacity:.35;vertical-align:middle;white-space:nowrap}
+.nbtn:hover,.nbtn:focus,.has-note>.nbtn,td>.nbtn:hover{opacity:1}
+.has-note{box-shadow:-3px 0 0 #C0563A}
+.notebox{display:block;margin:8px 0 10px;padding:10px;background:#FFF7E0;border:1px solid #EBD9A0;border-radius:10px;font:14px system-ui,sans-serif;color:#3f3f3f;text-align:left}
+.notebox label{display:block;font-size:12px;font-weight:600;color:#6b5510;margin-bottom:4px}
+.notebox textarea{display:block;width:100%;min-height:64px;font:14px/1.4 system-ui,sans-serif;padding:8px;border:1px solid #E2DACB;border-radius:8px;resize:vertical;background:#fff;color:#222}
+.notebox .nrm{font-size:12px;color:#A8422A;background:none;border:0;padding:0;margin-top:6px;cursor:pointer;text-decoration:underline}
+#notesbar{position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 28px);background:#2E4057;color:#fff;border-radius:22px;padding:7px 8px 7px 14px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#notesbar button{font:600 12px system-ui,sans-serif;border:0;border-radius:14px;padding:5px 11px;cursor:pointer;background:#fff;color:#2E4057}
+#notesbar button.quiet{background:transparent;color:#fff;text-decoration:underline}
+#notesout{position:fixed;right:14px;bottom:64px;z-index:50;width:min(560px,calc(100vw - 28px));background:#fff;border:1px solid #d8d0c0;border-radius:12px;padding:12px;box-shadow:0 4px 14px rgba(0,0,0,.2);font:13px system-ui,sans-serif;color:#3f3f3f}
+#notesout textarea{width:100%;height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;margin-top:6px}
+@media print{#notesbar,#notesout,.nbtn{display:none}}
+</style>
+<script>
+(function(){
+  var PAGE=document.title, KEY='forkstack-notes:'+location.pathname, notes={};
+  try{notes=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(notes))}catch(e){} count()}
+  var SEL='main section>h2, main p, main li, main tbody tr, section.m>h2, section.m>p.why, .side, ul.changes li';
+  var els=[].filter.call(document.querySelectorAll(SEL),function(e){
+    if(e.closest('.frame,.phone,.preview,nav,#notesbar,#notesout')) return false;   // nothing inside a drawn screen
+    if(e.matches('p') && e.closest('.side')) return false;                           // panel notes go on the panel
+    return true;
+  });
+  function ownText(e){var c=e.cloneNode(true);[].forEach.call(c.querySelectorAll('td'),function(td,i){if(i)td.prepend(' | ')});[].forEach.call(c.querySelectorAll('.nbtn,.notebox,ul,ol,.frame,.phone,.phones,.preview'),function(x){x.remove()});return c.textContent.replace(/\s+/g,' ').trim()}
+  function idx(e,sel){var p=e.parentNode;return [].indexOf.call(p.querySelectorAll(':scope>'+sel),e)+1}
+  function where(e){
+    var sec=e.closest('section'), h=sec&&sec.querySelector('h2'), parts=[PAGE];
+    if(h) parts.push(ownText(h));
+    var card=e.closest('ol.issues>li');
+    if(e.matches('.side')) parts.push((e.querySelector('.label')||{}).textContent+' panel');
+    else if(e.closest('.side')) parts.push((e.closest('.side').querySelector('.label')||{}).textContent+' panel, bullet '+idx(e,'li'));
+    else if(card&&card===e) parts.push('issue '+idx(e,'li'));
+    else if(card) parts.push('issue '+idx(card,'li')+', bullet '+idx(e,'li'));
+    else if(e.matches('ol.changes>li')) parts.push('change '+idx(e,'li'));
+    else if(e.matches('tr')) parts.push('table row '+(e.rowIndex));
+    return parts.join(' > ');
+  }
+  var counts={};
+  els.forEach(function(e){
+    var sec=e.closest('section'), sid=sec?sec.id:'top'; counts[sid]=(counts[sid]||0)+1;
+    var id=sid+':'+counts[sid];
+    var btn=document.createElement('button'); btn.type='button'; btn.className='nbtn'; btn.textContent='+ note';
+    btn.setAttribute('aria-label','Add a note here');
+    if(e.matches('tr')) e.lastElementChild.appendChild(btn);
+    else if(e.matches('.side')){var l=e.querySelector('.label'); l?l.after(btn):e.prepend(btn)}
+    else { var sub=e.querySelector(':scope>ul,:scope>ol'); sub?e.insertBefore(btn,sub):e.appendChild(btn) }
+    var box=null;
+    function open(focus){
+      if(box){ if(focus) box.querySelector('textarea').focus(); return }
+      box=document.createElement('div'); box.className='notebox';
+      box.innerHTML='<label>Your note on this</label><textarea></textarea><button type="button" class="nrm">Remove note</button>';
+      var ta=box.querySelector('textarea'); ta.value=(notes[id]&&notes[id].note)||'';
+      ta.addEventListener('input',function(){
+        if(ta.value.trim()){notes[id]={where:where(e),text:ownText(e).slice(0,110),note:ta.value}; e.classList.add('has-note')}
+        else{delete notes[id]; e.classList.remove('has-note')}
+        save();
+      });
+      box.querySelector('.nrm').addEventListener('click',function(){delete notes[id]; e.classList.remove('has-note'); box.remove(); box=null; save()});
+      if(e.matches('tr')){var r=document.createElement('tr'), d=document.createElement('td'); d.colSpan=e.children.length; d.appendChild(box); r.appendChild(d); e.after(r); box._row=r;
+        box.querySelector('.nrm').addEventListener('click',function(){r.remove()})}
+      else if(e.matches('li,.side')){var sub=e.querySelector(':scope>ul,:scope>ol'); (sub&&e.matches('li'))?e.insertBefore(box,sub):e.appendChild(box)}
+      else e.after(box);
+      if(focus) ta.focus();
+    }
+    btn.addEventListener('click',function(){open(true)});
+    if(notes[id]){e.classList.add('has-note'); open(false)}
+  });
+  function all(){
+    var ids=Object.keys(notes); if(!ids.length) return '';
+    return ids.map(function(k){var n=notes[k];return '['+n.where+']\n  About: "'+n.text+(n.text.length>=110?'…':'')+'"\n  Note: '+n.note.trim().replace(/\n/g,'\n        ')}).join('\n\n')+'\n';
+  }
+  var bar=document.createElement('div'); bar.id='notesbar';
+  bar.innerHTML='<span id="ncount"></span><button type="button" id="ncopy">Copy all notes</button><button type="button" id="nsave">Save as file</button><button type="button" id="nshow" class="quiet">Show</button><button type="button" id="nclear" class="quiet">Clear all</button>';
+  document.body.appendChild(bar);
+  function count(){var n=Object.keys(notes).length; document.getElementById('ncount').textContent=n===1?'1 note':n+' notes'}
+  count();
+  function show(msg){
+    var o=document.getElementById('notesout'); if(!o){o=document.createElement('div'); o.id='notesout'; document.body.appendChild(o)}
+    o.innerHTML='<span></span><button type="button" style="float:right">Close</button><textarea readonly></textarea>';
+    o.querySelector('span').textContent=msg; var ta=o.querySelector('textarea'); ta.value=all()||'No notes yet. Use a "+ note" button next to any item.';
+    o.querySelector('button').onclick=function(){o.remove()}; return ta;
+  }
+  document.getElementById('nshow').onclick=function(){show('All your notes on this page:')};
+  document.getElementById('ncopy').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    function fallback(){var ta=show('Copying was blocked. Select this text and copy it:'); ta.select(); try{document.execCommand('copy')}catch(e){}}
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){var b=document.getElementById('ncopy'); b.textContent='Copied'; setTimeout(function(){b.textContent='Copy all notes'},1500)},fallback); else fallback();
+  };
+  document.getElementById('nsave').onclick=function(){
+    var t=all(); if(!t){show('');return}
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+    a.download=PAGE.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-notes.txt'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  var armed=false;
+  document.getElementById('nclear').onclick=function(){
+    var b=this; if(!armed){armed=true; b.textContent='Click again to delete all notes'; setTimeout(function(){armed=false; b.textContent='Clear all'},4000); return}
+    notes={}; save(); location.reload();
+  };
+  window.__notes={els:els.length,all:all};
+})();
+</script>
+<!-- notes:end -->
+</body>
+</html>

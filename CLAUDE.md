@@ -33,17 +33,19 @@ npm run dev              # Vite dev server on http://localhost:5173
 npm run build           # production build (base /ForkStack/) -> dist/
 npm run build:cloudfront # base / build -> dist-cloudfront/ (for FrontendStack)
 ```
-`web/.env` (gitignored) holds local dev config; `web/.env.production` (committed — the Clerk publishable key is public) holds the deploy build's Clerk key + API base. Requires a Clerk publishable key (`VITE_CLERK_PUBLISHABLE_KEY`).
+`web/.env` (gitignored) holds a real Clerk config for running against Clerk; `web/.env.production` (committed — the Clerk publishable key is public) holds the deploy build's Clerk key + API base. Both define `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE`. A Clerk build requires the publishable key; mock auth (below) does not.
 
 ### Running the whole app locally
 ```bash
-./dev-local.sh                      # DynamoDB Local (docker) + the API on :8000
-./dev-local.sh --seed user_xxx      # ...and reset + seed dummy data for that user
-cd web && npm run dev               # frontend on :5173, already pointed at :8000
+./dev-local.sh              # mock AWS + API on :8000, seeded with 12 recipes
+./dev-local.sh --no-seed    # same, empty database
+cd web && npm run dev       # frontend on :5173
 ```
-`web/.env` sets `VITE_API_BASE=http://localhost:8000`, so the dev frontend expects a **local** backend. `dev-local.sh` points boto3 at DynamoDB Local via `AWS_ENDPOINT_URL_DYNAMODB` and sets every table env var explicitly — the service defaults disagree (`recipe_service` defaults to `RecipesTable`, the others to singular names), so relying on them half-works. **Running `uvicorn` without those env vars reads and writes the real AWS tables.**
+No Docker, AWS account or Clerk instance is needed. `dev-local.sh` starts a moto server (mock DynamoDB and S3) on :5001 and serves the API from `src/local_app.py` with mock auth, so you are always the fixed user `user_local_dev`. `local_app` is never imported by the Lambda (`api.handler` is the entrypoint), so mock auth cannot ship. `seed_local.py` refuses any non-localhost endpoint. The moto database is in memory: stopping the script wipes it.
 
-Auth is still real Clerk verification against the dev instance (which permits localhost), so seeded data must be owned by *your* Clerk user id or the app shows an empty cookbook — get it with `window.Clerk.user.id` in the browser console. `src/scripts/seed_local.py` refuses any non-localhost endpoint, so it can't scatter dummy recipes through production. DynamoDB Local runs `-inMemory`: stopping the container wipes everything, which is the point.
+The frontend only uses mock auth when `web/.env.local` (gitignored) sets `VITE_AUTH_MODE=mock`, plus `VITE_MOCK_USER_ID` and `VITE_API_BASE=http://localhost:8000`. `web/.env.example` shows the three keys; copy it to `web/.env.local` and uncomment them. Without that file the dev server uses real Clerk from `web/.env`. This is a build-time flag (`web/src/lib/auth.tsx`), and `deploy.yml` deliberately leaves it unset. In mock mode `/` redirects straight to `/recipes` (`LandingPage` bounces any signed-in user), so the landing page can't be viewed locally.
+
+The script sets every table env var explicitly because the service defaults disagree (`recipe_service` defaults to `RecipesTable`, the others to singular names), and gives boto3 fake credentials and a localhost endpoint. **Running bare `uvicorn` without that environment reads and writes the real AWS tables.** Use `./dev-local.sh`.
 
 ### Infrastructure (run from repo root)
 ```bash
@@ -56,7 +58,7 @@ cdk diff
 ## Architecture
 
 ### Backend request flow
-`api.py` builds the FastAPI app and mounts one router per domain under a prefix: `/recipes`, `/users`, `/tags`, `/ingredients`, `/meal-plan`, `/shopping-list`. `Mangum(app)` (exported as `handler`) adapts it to Lambda; API Gateway is a catch-all proxy (`proxy=True`), so all routing happens inside FastAPI.
+`api.py` builds the FastAPI app and mounts one router per domain under a prefix: `/recipes`, `/users`, `/tags`, `/ingredients`, `/meal-plan`, `/shopping-list`, `/feedback` (in-app bug/feature reports, filed as GitHub issues using a token from SSM Parameter Store). `Mangum(app)` (exported as `handler`) adapts it to Lambda; API Gateway is a catch-all proxy (`proxy=True`), so all routing happens inside FastAPI.
 
 Each service module (`src/services/*.py`) owns its own `boto3` DynamoDB table handle, read from an env var with a local-dev default (e.g. `os.environ.get("RECIPE_TABLE", "RecipeTable")`). These env vars are injected by `app_stack.py`. There is no ORM — items are plain dicts written with `put_item`.
 
@@ -81,7 +83,7 @@ Recipes may carry a user-uploaded photo. DynamoDB stores only `image_key` (the S
 
 ## Frontend deployment
 
-The primary frontend deploy is **GitHub Pages** via `.github/workflows/deploy-frontend.yml` (builds `web/` with Vite base `/ForkStack/`, publishes to the `gh-pages` branch, copies `index.html`→`404.html` for SPA deep links). CloudFront (FrontendStack) is a secondary mirror built with base `/`. The API base URL comes from `VITE_API_BASE` (`web/.env.production` for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + GitHub Pages) with no origin config; a Clerk **production** instance would need a custom domain (CloudFront, not bare GitHub Pages).
+`deploy.yml` (on push to `main`) runs tests, deploys `AppStack` with `cdk deploy`, then builds `web/` with Vite base `/ForkStack/`, copies `index.html` to `404.html` for SPA deep links, and publishes `web/dist` to the `gh-pages` branch (GitHub Pages). CI does not deploy FrontendStack (the CloudFront mirror, built with `npm run build:cloudfront`). The API base URL comes from `VITE_API_BASE` (`web/.env.production` for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + GitHub Pages) with no origin config; a Clerk **production** instance would need a custom domain (CloudFront, not bare GitHub Pages).
 
 ## Shipping a change
 

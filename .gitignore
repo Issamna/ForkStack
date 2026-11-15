@@ -12,3 +12,8 @@ __pycache__
 # CDK asset staging directory
 .cdk.staging
 cdk.out
+
+# Local only: Ergo pipeline config (D3) and the visual design handoff (D10)
+.ergo/
+design_handoff_forkstack_redesign/
+.claude/worktrees/
