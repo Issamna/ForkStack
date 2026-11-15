@@ -205,14 +205,14 @@ class TestGenerate:
         assert all("Secret Stew" not in i["sources"] for i in r.json()["items"])
         assert "roma tomatoes" in names  # own recipe still listed
 
-    def test_includes_other_users_shareable_recipe(
-        self, mock_table, mock_mp, mock_recipe
-    ):
+    def test_skips_other_users_shared_recipe(self, mock_table, mock_mp, mock_recipe):
+        # A shared recipe is saved as a copy before it is planned, so the
+        # original stays out of the caller's list.
         entries = [{"id": "e1", "recipe_id": "r4", "title": "Shared Soup"}]
         self._wire(mock_table, mock_mp, mock_recipe, entries)
         r = client.post(f"/shopping-list/generate?week={WEEK}", headers=AUTH)
         assert r.status_code == 200
-        assert [i["name"] for i in r.json()["items"]] == ["leeks"]
+        assert r.json()["items"] == []
 
     def test_requires_auth(self, mock_table, mock_mp, mock_recipe):
         assert client.post(f"/shopping-list/generate?week={WEEK}").status_code == 401

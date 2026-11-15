@@ -35,6 +35,8 @@ def query_all(table, **kwargs) -> list:
 # Global secondary index on RecipeTable by owner, so a user's recipes are a
 # query instead of a scan of everyone's. Mirrors infrastructure/app_stack.py.
 RECIPE_OWNER_INDEX = "OwnerIndex"
+# Sparse index on share_token: only recipes with a share link are in it.
+SHARE_TOKEN_INDEX = "ShareTokenIndex"
 
 
 def table_definition(name: str, key: str) -> dict:
@@ -47,14 +49,19 @@ def table_definition(name: str, key: str) -> dict:
         "BillingMode": "PAY_PER_REQUEST",
     }
     if name == "RecipeTable":
-        definition["AttributeDefinitions"].append(
-            {"AttributeName": "owner_id", "AttributeType": "S"}
-        )
+        definition["AttributeDefinitions"] += [
+            {"AttributeName": "owner_id", "AttributeType": "S"},
+            {"AttributeName": "share_token", "AttributeType": "S"},
+        ]
         definition["GlobalSecondaryIndexes"] = [
             {
-                "IndexName": RECIPE_OWNER_INDEX,
-                "KeySchema": [{"AttributeName": "owner_id", "KeyType": "HASH"}],
+                "IndexName": index,
+                "KeySchema": [{"AttributeName": attr, "KeyType": "HASH"}],
                 "Projection": {"ProjectionType": "ALL"},
             }
+            for index, attr in (
+                (RECIPE_OWNER_INDEX, "owner_id"),
+                (SHARE_TOKEN_INDEX, "share_token"),
+            )
         ]
     return definition

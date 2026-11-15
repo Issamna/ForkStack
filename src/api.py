@@ -16,6 +16,7 @@ from services import (
     ingredient_service,
     meal_plan_service,
     shopping_list_service,
+    shared_service,
 )
 
 logger = logging.getLogger()
@@ -40,6 +41,8 @@ app.include_router(
     shopping_list_service.router, prefix="/shopping-list", tags=["shopping-list"]
 )
 app.include_router(feedback_service.router, prefix="/feedback", tags=["feedback"])
+# The one route group with no sign-in on its read path (share links).
+app.include_router(shared_service.router, prefix="/shared", tags=["shared"])
 
 
 def _request_id(request: Request) -> str:

@@ -52,6 +52,15 @@ class AppStack(Stack):
             ),
             projection_type=dynamodb.ProjectionType.ALL,
         )
+        # Share links: sparse, so only shared recipes are in it. Name must
+        # match SHARE_TOKEN_INDEX in src/utils/db.py.
+        recipe_table.add_global_secondary_index(
+            index_name="ShareTokenIndex",
+            partition_key=dynamodb.Attribute(
+                name="share_token", type=dynamodb.AttributeType.STRING
+            ),
+            projection_type=dynamodb.ProjectionType.ALL,
+        )
         recipe_tag_table = dynamodb.Table(
             self,
             "RecipeTagTable",

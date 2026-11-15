@@ -371,9 +371,9 @@ def main() -> int:
             Item={
                 "recipe_id": rid,
                 "owner_id": args.owner,
-                # A couple are public so the Shared and Discover scopes and the
-                # visibility toggle have something to show.
-                "is_shareable": i % 5 == 0,
+                # A few have share links so the shared page has something to
+                # show locally. (Left out, not None: an index key can't be NULL.)
+                **({"share_token": f"local-share-token-{i:04d}"} if i % 5 == 0 else {}),
                 "import_source_url": r.get("import_source_url"),
                 "image_key": None,
                 **{k: v for k, v in r.items() if k != "import_source_url"},

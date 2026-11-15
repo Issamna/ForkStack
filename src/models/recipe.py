@@ -27,7 +27,6 @@ class RecipeIn(BaseModel):
     title: str
     ingredients: List[Ingredient]
     instructions: List[InstructionStep]
-    is_shareable: bool = False
     owner_id: Optional[str] = None
     import_source_url: Optional[str] = None
     recipe_tags: Optional[list[str]] = []
@@ -49,6 +48,26 @@ class RecipeIn(BaseModel):
 class RecipeOut(RecipeIn):
     recipe_id: str
     # Presigned GET minted per response -- short-lived, so never persisted.
+    image_url: Optional[str] = None
+    # Set while the recipe has a share link. Response-only: the owner turns
+    # sharing on and off through /recipes/{id}/share, never through PUT.
+    share_token: Optional[str] = None
+
+
+class ShareOut(BaseModel):
+    share_token: str
+
+
+class SharedRecipeOut(BaseModel):
+    """What a visitor with a share link sees. No ids, no owner."""
+
+    title: str
+    ingredients: List[Ingredient]
+    instructions: List[InstructionStep]
+    recipe_tags: Optional[list[str]] = []
+    servings: Optional[int] = None
+    total_time: Optional[int] = None
+    import_source_url: Optional[str] = None
     image_url: Optional[str] = None
 
 

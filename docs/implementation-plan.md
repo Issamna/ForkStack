@@ -271,6 +271,8 @@ Done when: listing recipes issues a query, not a scan, and all tests pass.
 
 ## Phase 8: Share links in place of Discover
 
+**Deploy note (2026-11-15):** phase 7 adds `OwnerIndex` and phase 8 adds `ShareTokenIndex` to `RecipeTable`. CloudFormation can add only one GSI to an existing table per update, so phase 7 must be deployed (and the index ACTIVE) before phase 8 is. After phase 8 deploys, run `src/scripts/migrate_share_links.py --table <RecipeTable name>` as a dry run, then with `--apply`.
+
 Branch `feat/share-links`. Mockup 3. Needs phase 7, D5 and D8.
 
 - **Backend:** a share token on a recipe, set and cleared by its owner. A read route that needs no sign-in and looks up by token, returning only the fields a visitor should see.

@@ -83,6 +83,27 @@ def view_url(key: str | None) -> str | None:
     )
 
 
+def copy_for(owner_id: str, key: str | None) -> str | None:
+    """Copy a photo to a fresh key in `owner_id`'s prefix and return it.
+
+    Used when a visitor saves a shared recipe: their copy must not point at
+    the original owner's object (owns_key would reject it, and the original
+    could be deleted). Best-effort: on failure the copy has no photo.
+    """
+    if not key or not BUCKET:
+        return None
+    new_key = f"{_prefix(owner_id)}{uuid.uuid4()}.{key.rsplit('.', 1)[-1]}"
+    if not owns_key(owner_id, new_key):
+        return None
+    try:
+        _s3.copy_object(
+            Bucket=BUCKET, Key=new_key, CopySource={"Bucket": BUCKET, "Key": key}
+        )
+    except Exception:
+        return None
+    return new_key
+
+
 def delete(key: str | None) -> None:
     """Best-effort cleanup; a stray object must never fail the user's request."""
     if not key or not BUCKET:

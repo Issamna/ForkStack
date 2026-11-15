@@ -3,17 +3,25 @@ import boto3
 import logging
 import os
 import re
+import secrets
 import uuid
 
-from boto3.dynamodb.conditions import Attr, Key
+from boto3.dynamodb.conditions import Key
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List
 from urllib.parse import urlparse
 
 from dependencies import get_current_user
-from models.recipe import PhotoUploadIn, PhotoUploadOut, RecipeIn, RecipeOut, URLIn
+from models.recipe import (
+    PhotoUploadIn,
+    PhotoUploadOut,
+    RecipeIn,
+    RecipeOut,
+    ShareOut,
+    URLIn,
+)
 from utils import photos
-from utils.db import RECIPE_OWNER_INDEX, query_all, scan_all
+from utils.db import RECIPE_OWNER_INDEX, query_all
 from utils.parser import ImportFailed, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
@@ -49,7 +57,6 @@ def create(recipe: RecipeIn, current_user_id: str = Depends(get_current_user)):
         "title": recipe.title,
         "ingredients": [i.dict() for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
-        "is_shareable": recipe.is_shareable,
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,
         "recipe_tags": recipe.recipe_tags,
@@ -81,49 +88,38 @@ def owned_by(user_id: str, **kwargs) -> list:
     )
 
 
-def _visible_to(user_id: str) -> list:
-    # Other users' shareable recipes still need a scan; that path goes away
-    # when share links replace Discover (phase 8 of the plan).
-    shared = scan_all(
-        table,
-        FilterExpression=Attr("is_shareable").eq(True) & Attr("owner_id").ne(user_id),
-    )
-    return owned_by(user_id) + shared
+def _owned_item(recipe_id: str, user_id: str) -> dict:
+    """The recipe if it exists and the caller owns it, else 404/403."""
+    item = table.get_item(Key={"recipe_id": recipe_id}).get("Item")
+    if not item:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    if item.get("owner_id") != user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    return item
 
 
 @router.get("", response_model=List[RecipeOut])
 def list_all(current_user_id: str = Depends(get_current_user)):
-    return [_with_photo(item) for item in _visible_to(current_user_id)]
+    return [_with_photo(item) for item in owned_by(current_user_id)]
 
 
 @router.get("/search", response_model=List[RecipeOut])
 def search(title: str, current_user_id: str = Depends(get_current_user)):
     return [
         _with_photo(item)
-        for item in _visible_to(current_user_id)
+        for item in owned_by(current_user_id)
         if title.lower() in item["title"].lower()
     ]
 
 
 @router.get("/{recipe_id}", response_model=RecipeOut)
 def get(recipe_id: str, user_id: str = Depends(get_current_user)):
-    response = table.get_item(Key={"recipe_id": recipe_id})
-    item = response.get("Item")
-    if not item:
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    if item["owner_id"] != user_id and not item.get("is_shareable", False):
-        raise HTTPException(status_code=403, detail="Access denied")
-    return _with_photo(item)
+    return _with_photo(_owned_item(recipe_id, user_id))
 
 
 @router.get("/{recipe_id}/pdf")
 def get_pdf(recipe_id: str, user_id: str = Depends(get_current_user)):
-    response = table.get_item(Key={"recipe_id": recipe_id})
-    item = response.get("Item")
-    if not item:
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    if item.get("owner_id") != user_id and not item.get("is_shareable", False):
-        raise HTTPException(status_code=403, detail="Access denied")
+    item = _owned_item(recipe_id, user_id)
 
     pdf_bytes = build_recipe_pdf(item)
     slug = re.sub(r"[^a-z0-9]+", "-", (item.get("title") or "recipe").lower()).strip("-")
@@ -152,7 +148,6 @@ def update(
         "title": recipe.title,
         "ingredients": [i.dict() for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
-        "is_shareable": recipe.is_shareable,
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,
         "recipe_tags": recipe.recipe_tags,
@@ -160,6 +155,9 @@ def update(
         "total_time": recipe.total_time,
         "image_key": new_key,
     }
+    # The PUT body can't carry the share link; keep the one the recipe has.
+    if item.get("share_token"):
+        updated["share_token"] = item["share_token"]
     table.put_item(Item=updated)
     # Swapping or clearing the photo orphans the old object, which nothing else
     # would ever collect.
@@ -167,6 +165,32 @@ def update(
     if old_key and old_key != new_key:
         photos.delete(old_key)
     return _with_photo(updated)
+
+
+@router.post("/{recipe_id}/share", response_model=ShareOut)
+def share(recipe_id: str, current_user_id: str = Depends(get_current_user)):
+    """Turn on the share link (idempotent: an existing link is kept)."""
+    item = _owned_item(recipe_id, current_user_id)
+    token = item.get("share_token")
+    if not token:
+        # 128 bits: links are unguessable, so they can't be enumerated.
+        token = secrets.token_urlsafe(16)
+        table.update_item(
+            Key={"recipe_id": recipe_id},
+            UpdateExpression="SET share_token = :t",
+            ExpressionAttributeValues={":t": token},
+        )
+    return {"share_token": token}
+
+
+@router.delete("/{recipe_id}/share")
+def unshare(recipe_id: str, current_user_id: str = Depends(get_current_user)):
+    """Turn off the share link. The old link stops working at once."""
+    _owned_item(recipe_id, current_user_id)
+    table.update_item(
+        Key={"recipe_id": recipe_id}, UpdateExpression="REMOVE share_token"
+    )
+    return {"message": "Sharing turned off"}
 
 
 @router.delete("/{recipe_id}")
