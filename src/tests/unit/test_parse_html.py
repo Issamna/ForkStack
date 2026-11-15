@@ -2,7 +2,10 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from api import app
+from tests.helpers import auth
 from utils.parser import ImportFailed, parse
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "import"
@@ -99,3 +102,47 @@ class TestArticleIsNotARecipe:
         with pytest.raises(ImportFailed) as excinfo:
             parse(load("wikipedia_article.html"), URL)
         assert excinfo.value.reason == "no_recipe"
+
+
+class TestParseHtmlRoute:
+    """POST /recipes/parse-html: the page comes from the user's browser."""
+
+    # The app is imported at module load, like the other unit tests: the
+    # integration tests reload `api`, and a reloaded app has no auth override.
+    client = TestClient(app)
+    auth = auth("u1")
+
+    def test_parses_a_page_without_fetching(self, monkeypatch):
+        import utils.parser
+
+        def no_network(*args, **kwargs):
+            raise AssertionError("parse-html must not fetch")
+
+        monkeypatch.setattr(utils.parser, "_fetch_html", no_network)
+        r = self.client.post(
+            "/recipes/parse-html",
+            json={"url": URL, "html": load("structured_recipe.html")},
+            headers=self.auth,
+        )
+        assert r.status_code == 200
+        assert r.json()["source"] == "structured"
+        assert r.json()["title"] == "Simple Tomato Pasta"
+
+    def test_no_recipe_is_a_422_with_the_message(self):
+        r = self.client.post(
+            "/recipes/parse-html",
+            json={"url": URL, "html": load("bot_challenge.html")},
+            headers=self.auth,
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"] == "Couldn't find a recipe on that page."
+
+    def test_rejects_oversized_pages_and_bad_urls(self):
+        big = {"url": URL, "html": "x" * 3_000_001}
+        assert self.client.post("/recipes/parse-html", json=big, headers=self.auth).status_code == 422
+        bad = {"url": "javascript:alert(1)", "html": "<p>hi</p>"}
+        assert self.client.post("/recipes/parse-html", json=bad, headers=self.auth).status_code == 422
+
+    def test_requires_sign_in(self):
+        r = self.client.post("/recipes/parse-html", json={"url": URL, "html": "<p></p>"})
+        assert r.status_code == 401

@@ -17,12 +17,13 @@ from models.recipe import (
     PhotoUploadOut,
     RecipeIn,
     RecipeOut,
+    HTMLIn,
     ShareOut,
     URLIn,
 )
 from utils import photos
 from utils.db import RECIPE_OWNER_INDEX, query_all
-from utils.parser import ImportFailed, recipe_scraper
+from utils.parser import ImportFailed, parse, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
 
@@ -228,4 +229,23 @@ def parse_recipe_url(data: URLIn, current_user_id: str = Depends(get_current_use
             status_code=400, detail="Couldn't read a recipe from that page."
         )
     logger.info("import domain=%s outcome=%s", domain, result["source"])
+    return result
+
+
+@router.post("/parse-html")
+def parse_recipe_html(data: HTMLIn, current_user_id: str = Depends(get_current_user)):
+    """Parse a page the browser already has. No outbound request is made, so
+    none of the fetch's SSRF concerns apply; only the parse half runs."""
+    domain = (urlparse(data.url).hostname or "").lower()
+    try:
+        result = parse(data.html, data.url)
+    except ImportFailed as e:
+        logger.info("import via=browser domain=%s outcome=%s", domain, e.reason)
+        raise HTTPException(status_code=e.status, detail=e.detail)
+    except Exception:
+        logger.exception("import via=browser domain=%s outcome=error", domain)
+        raise HTTPException(
+            status_code=400, detail="Couldn't read a recipe from that page."
+        )
+    logger.info("import via=browser domain=%s outcome=%s", domain, result["source"])
     return result

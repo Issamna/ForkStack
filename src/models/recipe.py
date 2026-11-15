@@ -85,6 +85,21 @@ class URLIn(BaseModel):
     url: str
 
 
+class HTMLIn(BaseModel):
+    """A page the user's own browser already loaded (the bookmarklet route,
+    for sites that block the server's fetch)."""
+
+    url: str
+    # Same ceiling as a server-side fetch (utils.parser._MAX_HTML_BYTES).
+    html: str = Field(..., max_length=3_000_000)
+
+    @field_validator("url")
+    def validate_url(cls, v):
+        if not re.match(r"^https?://", v):
+            raise ValueError("URL must start with http:// or https://")
+        return v
+
+
 class RecipeTag(BaseModel):
     id: Optional[str] = None
     name: str
