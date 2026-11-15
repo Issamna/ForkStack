@@ -47,10 +47,10 @@ Match the existing commit-message voice: short imperative subject, feature-scope
 
 ## 5. Deploy — the owner's call
 
-Two independent deploy paths; **don't trigger either without the owner asking**:
+Deploys run from `.github/workflows/deploy.yml` on push to `main`; **don't merge or deploy without the owner asking**:
 
-- **Frontend** auto-deploys to **GitHub Pages** via `.github/workflows/deploy-frontend.yml` on push to `main` (builds with base-href `/ForkStack/`, publishes `gh-pages`). CloudFront (FrontendStack) is a separate manual `cdk deploy FrontendStack`.
-- **Backend** deploys only via `cdk deploy AppStack` (manual). No CI for it.
+- **Frontend** is served from CloudFront (FrontendStack); GitHub Pages is no longer used. `deploy.yml` builds it with `npm run build:cloudfront` and runs `cdk deploy FrontendStack`, after the backend job succeeds.
+- **Backend** deploys with `cdk deploy AppStack` in the same workflow, after the tests pass.
 
 `gh` is **not installed** here and there is no PR-based CI, so "open a PR / wait for checks" isn't the flow unless the owner sets `gh` up. Push the branch and hand off; the owner merges to `main` (which ships the frontend) and runs `cdk deploy` for the backend when ready.
 

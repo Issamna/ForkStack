@@ -66,8 +66,8 @@ jobs:
             exit 1
           fi
 
-      # Build with the production base path and env, matching what deploys.
-      - run: npm run build
+      # Build what deploys: base '/' into dist-cloudfront, with the production env.
+      - run: npm run build:cloudfront
         env:
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_API_BASE: ${{ vars.VITE_API_BASE }}

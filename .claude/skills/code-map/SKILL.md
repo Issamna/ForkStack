@@ -75,6 +75,6 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - `frontend_stack.py` — **FrontendStack**: S3 + CloudFront, SPA 403/404→index fallback, security-headers policy (CSP Report-Only, allows Clerk), deploys `web/dist-cloudfront`.
 
 ## Other
-- `.github/workflows/` — `ci.yml` (backend tests, frontend typecheck + build, Playwright e2e on PRs), `deploy.yml` (on `main`: tests, `cdk deploy AppStack`, then frontend to GitHub Pages).
+- `.github/workflows/` — `ci.yml` (backend tests, frontend typecheck + build, Playwright e2e on PRs), `deploy.yml` (on `main`: tests, `cdk deploy AppStack`, then `build:cloudfront` and `cdk deploy FrontendStack`; GitHub Pages is no longer used).
 - `web/e2e/` — Playwright specs, run against the mocked local stack (moto + mock auth).
 - `dev-local.sh` — local backend (moto + `src/local_app.py`); `DEPLOY.md` — deploy and AWS OIDC setup.

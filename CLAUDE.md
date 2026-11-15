@@ -11,7 +11,7 @@ ForkStack is a personal recipe app: a FastAPI backend running as a single AWS La
 - `src/` — FastAPI backend (the Lambda deployment package). This is a self-rooted Python package: modules import each other as top-level (`from services import ...`, `from api import app`), so **the backend runs with `src/` as the working directory / import root**, not the repo root.
 - `infrastructure/` — CDK stack definitions (`app_stack.py` = backend, `frontend_stack.py` = frontend hosting).
 - `app.py` + `cdk.json` — CDK app entrypoint (`python3 app.py`).
-- `web/` — React 19 + Vite frontend (TypeScript, Tailwind, Clerk for auth). Pages in `web/src/pages/`, the typed fetch layer in `web/src/lib/api.ts`. `/` is the **public** marketing landing page (`LandingPage.tsx`, Clerk modal sign-in). Also public: `/privacy`, `/discover` (all public recipes), `/r/:id` and `/r/:id/cook` (one public recipe) and `/sample` (a recipe bundled in `web/src/sample/recipe.ts`). Everything else sits behind `RequireAuth`. Clerk's `signInUrl`/`path`/`fallbackRedirectUrl` are origin-relative, so they're all prefixed with `import.meta.env.BASE_URL` — a bare `/sign-in` breaks on GitHub Pages, which serves the app from `/ForkStack/`.
+- `web/` — React 19 + Vite frontend (TypeScript, Tailwind, Clerk for auth). Pages in `web/src/pages/`, the typed fetch layer in `web/src/lib/api.ts`. `/` is the **public** marketing landing page (`LandingPage.tsx`, Clerk modal sign-in). Also public: `/privacy`, `/discover` (all public recipes), `/r/:id` and `/r/:id/cook` (one public recipe) and `/sample` (a recipe bundled in `web/src/sample/recipe.ts`). Everything else sits behind `RequireAuth`. Clerk's `signInUrl`/`path`/`fallbackRedirectUrl` are origin-relative, so they're all prefixed with `import.meta.env.BASE_URL` (`appUrl` in `web/src/lib/paths.ts`). The deployed site is served from CloudFront at `/`, so the prefix is empty there; it matters for a plain `npm run build`, whose base is `/ForkStack/`, where a bare `/sign-in` would leave the app.
 
 ## Commands
 
@@ -30,8 +30,8 @@ Backend dependencies for the Lambda runtime live in `src/requirements.txt`; `req
 ```bash
 npm install
 npm run dev              # Vite dev server on http://localhost:5173
-npm run build           # production build (base /ForkStack/) -> dist/
-npm run build:cloudfront # base / build -> dist-cloudfront/ (for FrontendStack)
+npm run build:cloudfront # the deployed build: base / -> dist-cloudfront/ (FrontendStack serves it)
+npm run build           # base /ForkStack/ -> dist/; not deployed, CI no longer uses it
 ```
 `web/.env` (gitignored) holds a real Clerk config for running against Clerk. Deploy and CI builds get `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE` from GitHub repo variables of the same names (public values; no `.env` file is committed, so the pipeline's secrets check stays clean). A Clerk build requires the publishable key; mock auth (below) does not.
 
@@ -52,6 +52,7 @@ The script sets every table env var explicitly because the service defaults disa
 cdk ls             # AppStack, FrontendStack
 cdk synth
 cdk deploy AppStack
+cdk deploy FrontendStack                        # needs web/dist-cloudfront built first
 cdk diff                                        # all cdk commands need -c alarm_email=... or ALARM_EMAIL set
 ```
 
@@ -79,11 +80,11 @@ Recipes may carry a user-uploaded photo. DynamoDB stores only `image_key` (the S
 
 - **AppStack** — (the old IngredientTable was removed from the stack; being `RETAIN`, the table itself is left in AWS until deleted by hand) needs the alarm address at synth: `-c alarm_email=...` or `ALARM_EMAIL` (a repo variable in `deploy.yml`). DynamoDB tables (Recipe, RecipeTag, MealPlanWeek, ShoppingListWeek, SavedRecipe, plus the old MealPlan/ShoppingList kept until migration — no UserTable; identity is in Clerk), a private S3 bucket for recipe photos, the `PythonFunction` Lambda built from `src/` (index `api.py`, handler `handler`, Python 3.12), and a proxy `LambdaRestApi` with stage throttling. Every table and the photo bucket are `RETAIN` (explicit in code; CDK also defaults tables to it). Table env vars, `RECIPE_PHOTO_BUCKET`, `CLERK_ISSUER`/`CLERK_AUTHORIZED_PARTIES`, and `ALLOWED_ORIGINS` (CORS) are set here. No Secrets Manager (JWKS verification needs no secret).
 - **Every table must be `PAY_PER_REQUEST`.** CDK's default is PROVISIONED 5 RCU + 5 WCU *per table*, which bills 24/7 whether or not anything reads or writes. Five tables at that default sit exactly on the always-free 25+25 ceiling, so adding a sixth silently starts charging for the whole account (this cost ~$5.80 in July 2026). On-demand costs nothing at idle.
-- **FrontendStack** — S3 + CloudFront hosting mirror, deployed from `web/dist-cloudfront` (Vite base `/`), with 403/404 → `/index.html` SPA fallback and a security-headers policy (CSP is Report-Only, allows Clerk's Frontend API).
+- **FrontendStack** — S3 + CloudFront hosting for the site (the only frontend host; GitHub Pages is not used), deployed by `deploy.yml` from `web/dist-cloudfront` (Vite base `/`), with 403/404 → `/index.html` SPA fallback and a security-headers policy (CSP is Report-Only, allows Clerk's Frontend API).
 
 ## Frontend deployment
 
-`deploy.yml` (on push to `main`) runs tests, deploys `AppStack` with `cdk deploy`, then builds `web/` with Vite base `/ForkStack/`, copies `index.html` to `404.html` for SPA deep links, and publishes `web/dist` to the `gh-pages` branch (GitHub Pages). CI does not deploy FrontendStack (the CloudFront mirror, built with `npm run build:cloudfront`). The API base URL comes from `VITE_API_BASE` (the `VITE_API_BASE` repo variable for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + GitHub Pages) with no origin config; a Clerk **production** instance would need a custom domain (CloudFront, not bare GitHub Pages).
+The site is served from CloudFront (`FrontendStack`: S3 + CloudFront, Vite base `/`), at `https://ds0s04vkdxys7.cloudfront.net` until there is a domain. GitHub Pages is no longer used. `deploy.yml` (on push to `main`) runs tests, deploys `AppStack` with `cdk deploy`, then builds `web/` with `npm run build:cloudfront` and deploys `FrontendStack`, which uploads `web/dist-cloudfront` to S3 and invalidates CloudFront (`/*`). The frontend job `needs: backend`, so a failed backend leaves the frontend untouched. CloudFront serves `index.html` for unknown paths (403/404 fallback), so deep links survive a refresh. The API base URL comes from `VITE_API_BASE` (the `VITE_API_BASE` repo variable for deploys; `web/src/lib/api.ts` falls back to the deployed API Gateway) — update it there when the API endpoint changes. Clerk **dev** instances work on any origin (localhost + CloudFront) with no origin config; a Clerk **production** instance needs a custom domain.
 
 ## Shipping a change
 

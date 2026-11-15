@@ -41,4 +41,4 @@ cd web && npm run test:e2e      # Playwright, against the mock local stack
 
 ## Deploy
 
-`main` is production. A push to `main` runs `.github/workflows/deploy.yml`, which runs the tests, deploys the backend (`cdk deploy AppStack`), then builds the frontend and publishes it to GitHub Pages. Never push directly to `main`: open a pull request so `ci.yml` runs first. See `DEPLOY.md` for the one-time AWS setup and `CLAUDE.md` for the full workflow.
+`main` is production. A push to `main` runs `.github/workflows/deploy.yml`, which runs the tests, deploys the backend (`cdk deploy AppStack`), then builds the frontend and deploys it to S3 and CloudFront (`cdk deploy FrontendStack`). The site is served from CloudFront; GitHub Pages is no longer used. Never push directly to `main`: open a pull request so `ci.yml` runs first. See `DEPLOY.md` for the one-time AWS setup and `CLAUDE.md` for the full workflow.

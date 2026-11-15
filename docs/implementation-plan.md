@@ -320,6 +320,20 @@ Needs D6. The owner must register the domain and create the Clerk production ins
 - Existing users are in the Clerk development instance. With one user this is a re-sign-up, but the `owner_id` on existing data will change. Plan a one-off re-key of that user's data.
 - Not verified in the review: Clerk's current limits and badge on development instances. Check Clerk's documentation.
 
+## Moving to a private repository (2026-11-15)
+
+The repository is going private. GitHub Pages does not serve private repositories on the free plan, so the site now comes from CloudFront (`FrontendStack`), built by `deploy.yml` with `npm run build:cloudfront`. Until there is a domain, the address is `https://ds0s04vkdxys7.cloudfront.net`, which is already in the API's allowed origins. Nothing is deployed yet. Owner steps, in order:
+
+1. Merge and deploy. `deploy.yml` now deploys `FrontendStack` after `AppStack`.
+2. Open https://ds0s04vkdxys7.cloudfront.net and sign in, to check it works.
+3. In GitHub settings, turn off Pages, then change the repository's visibility to private.
+4. Check that the repo variables still exist and that the Report a problem token can still create issues (issues become private with the repo).
+
+Notes:
+
+- GitHub Actions minutes for private repositories are limited on the free plan (2,000 a month). Each pull request runs `ci.yml` (backend tests, frontend build, Playwright), and each merge runs `deploy.yml`.
+- Anything already public (forks, clones, caches) can't be recalled, though the secrets scan found nothing.
+
 ## Phase 12: Plan and list stored per week
 
 **Done locally 2026-11-15; deploy steps:** deploying creates `MealPlanWeekTable` and `ShoppingListWeekTable` and points the Lambda at them, so plans and lists look empty until the migration runs. Run `src/scripts/migrate_per_week.py` (dry run, then `--apply`) right after the deploy, check a few weeks, then remove the old table definitions from `app_stack.py` (the tables stay in AWS; delete by hand). The frontend does not send `version` yet, so saves stay unconditional until it does.
