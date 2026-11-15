@@ -40,3 +40,19 @@ class TestDeleteMyData:
         assert mock_recipe.delete_item.call_count == 2
         mock_meal.delete_item.assert_called_once_with(Key={"user_id": USER})
         mock_shop.delete_item.assert_called_once_with(Key={"user_id": USER})
+
+    def test_delete_removes_recipe_photos(self, mock_recipe, mock_meal, mock_shop):
+        mock_recipe.scan.return_value = {
+            "Items": [
+                {"recipe_id": "r1", "image_key": f"recipes/{USER}/a.jpg"},
+                {"recipe_id": "r2"},  # no photo
+            ]
+        }
+        with patch("services.user_service.photos.delete") as delete_photo:
+            r = client.delete("/users/me", headers=AUTH)
+
+        assert r.status_code == 200
+        _, kwargs = mock_recipe.scan.call_args
+        assert "image_key" in kwargs["ProjectionExpression"]
+        delete_photo.assert_any_call(f"recipes/{USER}/a.jpg")
+        assert mock_recipe.delete_item.call_count == 2

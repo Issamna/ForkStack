@@ -45,8 +45,8 @@ jobs:
         with:
           node-version: 20
 
-      # No committed lockfile (the repo ignores them), so use install.
-      - run: npm install
+      # Install exactly what web/package-lock.json pins.
+      - run: npm ci
       - run: npm run typecheck
 
       # Build with the production base path and env, matching what deploys.
@@ -75,7 +75,7 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: web
-        run: npm install
+        run: npm ci
 
       - name: Install Playwright browsers
         working-directory: web

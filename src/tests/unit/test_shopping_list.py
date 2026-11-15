@@ -15,6 +15,7 @@ WEEK = "2026-06-22"
 
 PASTA = {
     "recipe_id": "r1",
+    "owner_id": USER,
     "title": "Tomato Pasta",
     "servings": 4,
     "ingredients": [
@@ -26,6 +27,7 @@ PASTA = {
 }
 SALSA = {
     "recipe_id": "r2",
+    "owner_id": USER,
     "title": "Salsa",
     "servings": 4,
     "ingredients": [
@@ -106,6 +108,24 @@ class TestCategorize:
         assert categorize("dried basil") == "spices"
         assert categorize("dried apricots") == "pantry"
 
+# Another user's recipes: a plan entry can name any recipe_id, so generation
+# must only read the ones the caller is allowed to open.
+OTHERS_PRIVATE = {
+    "recipe_id": "r3",
+    "owner_id": "someone-else",
+    "is_shareable": False,
+    "title": "Secret Stew",
+    "servings": 2,
+    "ingredients": [{"name": "saffron", "quantity": "1", "measurement_type": "g"}],
+}
+OTHERS_SHARED = {
+    **OTHERS_PRIVATE,
+    "recipe_id": "r4",
+    "is_shareable": True,
+    "title": "Shared Soup",
+    "ingredients": [{"name": "leeks", "quantity": "2", "measurement_type": ""}],
+}
+
 
 @patch("services.shopping_list_service.recipe_table")
 @patch("services.shopping_list_service.meal_plan_table")
@@ -115,7 +135,7 @@ class TestGenerate:
         mock_table.get_item.return_value = {}
         mock_table.put_item.return_value = {}
         mock_mp.get_item.return_value = {"Item": {"weeks": {WEEK: entries}}}
-        recipes = {"r1": PASTA, "r2": SALSA}
+        recipes = {"r1": PASTA, "r2": SALSA, "r3": OTHERS_PRIVATE, "r4": OTHERS_SHARED}
         mock_recipe.get_item.side_effect = lambda Key: {
             "Item": recipes.get(Key["recipe_id"])
         }
@@ -171,6 +191,28 @@ class TestGenerate:
         # removed + checked state carries over to the regenerated onion line
         assert items["onion"]["removed"] is True
         assert items["onion"]["checked"] is True
+
+    def test_skips_other_users_private_recipe(self, mock_table, mock_mp, mock_recipe):
+        entries = [
+            {"id": "e1", "recipe_id": "r2", "title": "Salsa"},
+            {"id": "e2", "recipe_id": "r3", "title": "Anything"},
+        ]
+        self._wire(mock_table, mock_mp, mock_recipe, entries)
+        r = client.post(f"/shopping-list/generate?week={WEEK}", headers=AUTH)
+        assert r.status_code == 200
+        names = {i["name"].lower() for i in r.json()["items"]}
+        assert "saffron" not in names
+        assert all("Secret Stew" not in i["sources"] for i in r.json()["items"])
+        assert "roma tomatoes" in names  # own recipe still listed
+
+    def test_includes_other_users_shareable_recipe(
+        self, mock_table, mock_mp, mock_recipe
+    ):
+        entries = [{"id": "e1", "recipe_id": "r4", "title": "Shared Soup"}]
+        self._wire(mock_table, mock_mp, mock_recipe, entries)
+        r = client.post(f"/shopping-list/generate?week={WEEK}", headers=AUTH)
+        assert r.status_code == 200
+        assert [i["name"] for i in r.json()["items"]] == ["leeks"]
 
     def test_requires_auth(self, mock_table, mock_mp, mock_recipe):
         assert client.post(f"/shopping-list/generate?week={WEEK}").status_code == 401

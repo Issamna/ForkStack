@@ -38,6 +38,7 @@ class AppStack(Stack):
             ),
             point_in_time_recovery=True,
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.RETAIN,
         )
         recipe_tag_table = dynamodb.Table(
             self,
@@ -47,6 +48,7 @@ class AppStack(Stack):
             ),
             point_in_time_recovery=True,
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.RETAIN,
         )
         ingredient_table = dynamodb.Table(
             self,

@@ -5,6 +5,7 @@ from boto3.dynamodb.conditions import Attr
 from fastapi import APIRouter, Depends
 
 from dependencies import get_current_user
+from utils import photos
 from utils.db import scan_all
 
 dynamodb = boto3.resource("dynamodb")
@@ -27,9 +28,11 @@ def delete_my_data(current_user_id: str = Depends(get_current_user)):
     owned = scan_all(
         recipe_table,
         FilterExpression=Attr("owner_id").eq(current_user_id),
-        ProjectionExpression="recipe_id",
+        ProjectionExpression="recipe_id, image_key",
     )
     for recipe in owned:
+        # Remove the photo first: once the row is gone nothing points at it.
+        photos.delete(recipe.get("image_key"))
         recipe_table.delete_item(Key={"recipe_id": recipe["recipe_id"]})
 
     meal_plan_table.delete_item(Key={"user_id": current_user_id})

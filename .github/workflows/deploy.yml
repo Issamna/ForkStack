@@ -56,7 +56,7 @@ jobs:
       - name: Build the CloudFront bundle (synth asset)
         working-directory: web
         run: |
-          npm install
+          npm ci
           npm run build:cloudfront
 
       # No stored credentials: the workflow assumes a role via GitHub's OIDC
@@ -85,7 +85,7 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       # Vite base '/ForkStack/' comes from production mode in vite.config.ts.
       # Build-time env (Clerk publishable key, API base) comes from the repo
