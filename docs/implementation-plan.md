@@ -498,39 +498,70 @@ the tab. Report in under 400 words, differences first.
 3. Send a checker when the UI changed.
 4. Tell the owner what is done and what was verified, and ask before pushing.
 
+## Left to do (2026-11-15, end of session)
+
+All plan phases except 11 and 13 are built and committed on `feat/frontend-round-d` (local only, 50 commits ahead of `main`, not pushed). Backend tests, typecheck, build and the secrets scans pass. The full Playwright suite last passed at 26bd64d; the specs added after it (public-recipes, landing, signed-out, quantity, search-and-import, offline, the plan-and-cook servings test) have never run.
+
+Before pushing:
+
+1. The owner is reviewing the branch locally (`./dev-local.sh`, `npm run dev`). Apply their changes first.
+2. Push the branch and open the PR. CI runs the e2e suite; expect some of the new specs to need fixes.
+3. Set the `ALARM_EMAIL` repo variable (the deploy needs it).
+4. Check the deploy role can deploy `FrontendStack` (deployed by `deploy.yml` for the first time).
+
+Deploy:
+
+5. Merge; `deploy.yml` deploys `AppStack`, then `FrontendStack`.
+6. Straight after, run `src/scripts/migrate_per_week.py` (dry run, then `--apply`). Until then existing meal plans and lists look empty.
+7. Then run `src/scripts/backfill_amounts.py`.
+8. Open https://ds0s04vkdxys7.cloudfront.net and sign in. Nobody has signed in on production yet.
+
+Private repo (steps in "Moving to a private repository" above):
+
+9. Turn off GitHub Pages, then make the repo private.
+10. Check the repo variables and that Report a problem still creates issues.
+11. In the Clerk dashboard, check users can delete their own accounts.
+
+AWS cleanup, by hand, after the deploy:
+
+12. Delete the orphaned `IngredientTable`.
+13. After the migration is checked, delete the old `MealPlanTable` and `ShoppingListTable` and remove them from `app_stack.py`.
+14. Run the production check that every recipe has an `owner_id` (not run; permission was not given).
+
+Known issues, not fixed:
+
+- react-router high-severity advisory (affects RSC mode, which the app does not use).
+- Workflow actions not pinned to a commit (pipeline warning).
+- Sage on terracotta contrast is 4.2:1, under 4.5:1.
+- Offline: a full reload offline fails (no bundle cache); ticks are lost if the page is left before reconnecting; Clerk's header sign-out does not clear the offline copies (they are kept per user).
+- A recipe made private can stay on `/discover` for up to 60 seconds (Lambda cache).
+- `app_stack.py` CORS still allows `issamna.github.io`; remove after the move.
+- Type nullability differences between the API and `types.ts` are listed in `web/src/lib/api-contract.ts`.
+
+Put off by the owner: phase 11 (domain, Clerk production), phase 13 (households), analytics (D4), per-client rate limiting.
+
 ## Prompt for the next agent
 
 Give this to the agent that picks the work up. It is also in the Ergo wrap-up.
 
 ```
-Continue the ForkStack work in /home/issam/project/forkstack.
+Continue the ForkStack work in /home/issam/project/forkstack, on the local branch
+feat/frontend-round-d (not pushed).
 
-Start with the start-session skill for forkstack. Then read
-docs/implementation-plan.md in full before doing anything else. It is the plan the
-owner approved; docs/forkstack-review.md has the evidence and
-docs/review-mockups.html has the pictures. Where the plan and mockup 1 disagree,
-the plan wins.
+Start with the start-session skill for forkstack. Read docs/implementation-plan.md,
+starting with "Left to do (2026-11-15, end of session)". The owner was reviewing the
+branch locally; ask what they found and apply it first.
 
-First, ask me the open decisions in the plan's "Decisions still needed" table that
-block the first phases: D2 (lockfile), D3 (.ergo in git), D9 (pipeline checks) and
-D10 (design handoff folder). Ask D1 (landing headline), D7 and D8 before phase 5,
-not now. Do not guess any of them.
+Do not push, open a PR or deploy until the owner says so. When they do, use the ship
+skill, then follow the numbered list in "Left to do". Do not run the Playwright
+suite locally unless the owner asks; CI runs it on the PR.
 
-Then do phase 0 and phase 1, in the plan's order, using subagents as the plan's
-"How to use subagents" section describes: Haiku for finding things, Sonnet builders
-in worktrees for well-specified tasks, Sonnet checkers to run the app and verify,
-and you for review, anything touching auth, ownership, the fetch code or CDK, and
-every push. Read every subagent's diff yourself.
+Work as the lead: briefs, review and merge. Sonnet builders in worktrees do the
+building. Build the plain version of what the owner describes.
 
-Rules: main is production, so one branch and one PR per phase and never a direct
-push. Use the ship skill before any push and treat a failed check as a stop. Never
-weaken a check, never skip the pipeline, never read .env values. Run locally with
-./dev-local.sh (CLAUDE.md is out of date on this; the plan has the right steps).
-Commit and push only when I say so. Agree the look with me before building
-anything visual.
-
-After each phase, tell me what was done, what you saw working in the running app,
-and what was not verified. End the session with the wrap-up skill.
+Rules: main is production. Never weaken or skip a check, never read .env values,
+never print a secret. Plain UI wording. Every DynamoDB table is PAY_PER_REQUEST.
+End the session with the wrap-up skill.
 ```
 
 ---
