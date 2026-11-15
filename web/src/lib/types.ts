@@ -36,7 +36,22 @@ export interface Recipe {
   image_key?: string | null;
   /** Short-lived presigned URL, minted per response. Never send this back. */
   image_url?: string | null;
+  /** Set while the recipe has a share link. Response-only. */
+  share_token?: string | null;
 }
+
+/** What a visitor with a share link sees: no ids and no owner. */
+export type SharedRecipe = Pick<
+  Recipe,
+  | "title"
+  | "ingredients"
+  | "instructions"
+  | "recipe_tags"
+  | "servings"
+  | "total_time"
+  | "import_source_url"
+  | "image_url"
+>;
 
 /**
  * What the import routes return. `structured` was read from the page's own
