@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { UserProfile, useCurrentUser, useSignOut } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
+import BookmarkletLink from "../components/BookmarkletLink";
 import { api, ApiError } from "../lib/api";
 import {
   getDefaultPublic,
@@ -399,6 +400,19 @@ export default function AccountPage() {
                   {exportError}
                 </p>
               )}
+            </section>
+
+            <section className="card-surface p-4 sm:p-[18px]">
+              <h2 className="font-serif text-[21px] font-semibold text-primary">
+                Import from a site that blocks it
+              </h2>
+              <p className="meta mt-1">
+                Some recipe sites refuse the import. The bookmark sends the
+                page from your own browser instead. Desktop browsers only.
+              </p>
+              <div className="mt-3">
+                <BookmarkletLink />
+              </div>
             </section>
 
             <section className="rounded-card border border-danger-line bg-danger-bg p-4 sm:p-[18px]">

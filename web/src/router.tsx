@@ -11,6 +11,7 @@ import RecipeFormPage from "./pages/RecipeFormPage";
 import MealPlanPage from "./pages/MealPlanPage";
 import ShoppingListPage from "./pages/ShoppingListPage";
 import AccountPage from "./pages/AccountPage";
+import ImportBrowserPage from "./pages/ImportBrowserPage";
 
 // '/ForkStack' in production, '' in dev (see vite.config base).
 const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -45,6 +46,7 @@ export const router = createBrowserRouter(
         { path: "/recipes/:id/edit", element: <RecipeFormPage /> },
         { path: "/meal-plan", element: <MealPlanPage /> },
         { path: "/shopping-list", element: <ShoppingListPage /> },
+        { path: "/import/browser", element: <ImportBrowserPage /> },
         { path: "/account", element: <AccountPage /> },
       ],
     },

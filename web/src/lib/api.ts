@@ -70,6 +70,16 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ url }),
       }),
+    parseHtml: (url: string, html: string) =>
+      req<ParsedRecipe>("/recipes/parse-html", {
+        method: "POST",
+        body: JSON.stringify({ url, html }),
+      }),
+    parseText: (text: string) =>
+      req<ParsedRecipe>("/recipes/parse-text", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      }),
     pdf: (id: string) =>
       req<{ filename: string; content_base64: string }>(`/recipes/${id}/pdf`),
     photoUpload: (contentType: string) =>

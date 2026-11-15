@@ -39,11 +39,12 @@ export interface Recipe {
 }
 
 /**
- * What /recipes/parse-url returns. `structured` was read from the page's own
- * recipe data; `heuristic` is a best guess from a page that has none.
+ * What the import routes return. `structured` was read from the page's own
+ * recipe data; `heuristic` is a best guess from a page that has none; `text`
+ * came from pasted text.
  */
 export interface ParsedRecipe extends Omit<Recipe, "recipe_id" | "owner_id"> {
-  source: "structured" | "heuristic";
+  source: "structured" | "heuristic" | "text";
 }
 
 export interface PhotoUpload {

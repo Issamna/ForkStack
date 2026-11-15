@@ -1,14 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import BookmarkletLink from "../components/BookmarkletLink";
 import LoadError from "../components/LoadError";
 import { api, ApiError } from "../lib/api";
+import { sharedUrl } from "../lib/browserImport";
 import { useLoad } from "../lib/useLoad";
 import { imageForTags } from "../lib/imageHelper";
 import { ACCEPTED_TYPES, uploadRecipePhoto } from "../lib/photoUpload";
 import { getDefaultPublic, getDefaultServings } from "../lib/preferences";
 import { suggestIngredientsForStep } from "../lib/steps";
 import { formatTimerInput, parseDuration, parseTimerInput } from "../lib/duration";
-import type { Ingredient, InstructionStep, Tag } from "../lib/types";
+import type {
+  Ingredient,
+  InstructionStep,
+  ParsedRecipe,
+  Tag,
+} from "../lib/types";
 
 const emptyIngredient = (): Ingredient => ({
   name: "",
@@ -17,6 +29,39 @@ const emptyIngredient = (): Ingredient => ({
 });
 
 const MAX_TAGS = 5;
+
+/** Which import is waiting for an answer on "replace what is here?". */
+type ImportKind = "url" | "text";
+
+/** The ask-before-replacing step shared by the URL and text imports. */
+function ConfirmReplace({
+  onReplace,
+  onKeep,
+}: {
+  onReplace: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <div
+      role="alertdialog"
+      aria-label="Replace the recipe so far?"
+      className="mt-2"
+    >
+      <p className="text-[12px] text-paper">
+        Importing replaces the title, ingredients and steps you have now.
+        Replace them?
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button onClick={onReplace} className="pill-accent flex-1">
+          Replace
+        </button>
+        <button onClick={onKeep} className="pill-outline flex-1">
+          Keep mine
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Textarea that grows with its content instead of scrolling in a fixed box. */
 function AutoTextarea({
@@ -50,6 +95,7 @@ function AutoTextarea({
 export default function RecipeFormPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const editing = !!id;
 
@@ -77,7 +123,13 @@ export default function RecipeFormPage() {
     text: string;
   } | null>(null);
   // An import waits here for an answer when the form already has content.
-  const [confirmingImport, setConfirmingImport] = useState(false);
+  const [confirmingImport, setConfirmingImport] = useState<ImportKind | null>(
+    null,
+  );
+  // Pasted recipe text, for pages that cannot be fetched.
+  const [textOpen, setTextOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [textError, setTextError] = useState<string | null>(null);
   // On the edit form the import card stays closed until it is asked for.
   const [importOpen, setImportOpen] = useState(!id);
   const [formError, setFormError] = useState<string | null>(null);
@@ -142,8 +194,12 @@ export default function RecipeFormPage() {
   // empty on a new recipe, so there is nothing to confirm over.
   const autoImported = useRef(false);
   useEffect(() => {
-    if (editing || searchParams.get("import") !== "1") return;
-    const url = searchParams.get("url")?.trim();
+    // A share from the phone's share sheet arrives as ?title=&text=&url=, and
+    // the link is often inside `text`. Those params alone start an import too.
+    const shared = sharedUrl(searchParams);
+    if (editing) return;
+    if (searchParams.get("import") !== "1" && !shared) return;
+    const url = shared || searchParams.get("url")?.trim();
     if (!url) {
       urlRef.current?.focus();
       return;
@@ -153,6 +209,25 @@ export default function RecipeFormPage() {
     setRecipeUrl(url);
     runImport(url);
   }, [searchParams, editing]);
+
+  // The browser-import page hands over a draft it already parsed.
+  const handedOver = useRef(false);
+  useEffect(() => {
+    if (editing || handedOver.current) return;
+    const state = location.state as {
+      importedDraft?: { draft: ParsedRecipe; url: string };
+    } | null;
+    const handed = state?.importedDraft;
+    if (!handed) return;
+    handedOver.current = true;
+    setRecipeUrl(handed.url);
+    applyDraft(handed.draft);
+    // Drop the state so a refresh does not fill the form again.
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location, editing]);
 
   // The form is not shown until the recipe has loaded (see below): saving an
   // empty form over a recipe that failed to load would erase it.
@@ -253,39 +328,49 @@ export default function RecipeFormPage() {
     });
   }
 
+  /** Fill the form from an import and say how far to trust it. */
+  function applyDraft(data: ParsedRecipe) {
+    setTitle(data.title);
+    if (data.servings != null) setServings(data.servings);
+    if (data.total_time != null) setTotalTime(data.total_time);
+    const ing = data.ingredients?.length
+      ? data.ingredients
+      : [emptyIngredient()];
+    const steps = data.instructions?.length
+      ? reindex(data.instructions)
+      : [{ step_number: 1, text: "" }];
+    setIngredients(ing);
+    setInstructions(seedDurations(steps));
+    const counts = `${data.ingredients?.length ?? 0} ingredients and ${
+      data.instructions?.length ?? 0
+    } steps`;
+    setImportNote(
+      data.source === "heuristic"
+        ? {
+            guess: true,
+            text: "This page has no recipe data, so this is a best guess at the ingredients and steps. Check every line before saving.",
+          }
+        : data.source === "text"
+          ? {
+              guess: false,
+              text: `Read ${counts} from the text · check every line`,
+            }
+          : {
+              guess: false,
+              text: `Imported ${counts} · check the quantities below`,
+            },
+    );
+  }
+
   function runImport(url: string) {
-    setConfirmingImport(false);
+    setConfirmingImport(null);
     setIsParsing(true);
     setParseError(null);
+    setTextError(null);
     setImportNote(null);
     api.recipes
       .parseUrl(url)
-      .then((data) => {
-        setTitle(data.title);
-        if (data.servings != null) setServings(data.servings);
-        if (data.total_time != null) setTotalTime(data.total_time);
-        const ing = data.ingredients?.length
-          ? data.ingredients
-          : [emptyIngredient()];
-        const steps = data.instructions?.length
-          ? reindex(data.instructions)
-          : [{ step_number: 1, text: "" }];
-        setIngredients(ing);
-        setInstructions(seedDurations(steps));
-        setImportNote(
-          data.source === "heuristic"
-            ? {
-                guess: true,
-                text: "This page has no recipe data, so this is a best guess at the ingredients and steps. Check every line before saving.",
-              }
-            : {
-                guess: false,
-                text: `Imported ${data.ingredients?.length ?? 0} ingredients and ${
-                  data.instructions?.length ?? 0
-                } steps · check the quantities below`,
-              },
-        );
-      })
+      .then(applyDraft)
       .catch((err: unknown) => {
         // Surface the backend's specific reason when available.
         setParseError(
@@ -296,12 +381,37 @@ export default function RecipeFormPage() {
       .finally(() => setIsParsing(false));
   }
 
+  function runTextImport(text: string) {
+    setConfirmingImport(null);
+    setIsParsing(true);
+    setParseError(null);
+    setTextError(null);
+    setImportNote(null);
+    api.recipes
+      .parseText(text)
+      .then(applyDraft)
+      .catch((err: unknown) => {
+        setTextError(
+          (err instanceof ApiError && err.message) ||
+            "Couldn't read a recipe from that text. Try again.",
+        );
+      })
+      .finally(() => setIsParsing(false));
+  }
+
   /** Import replaces the title, ingredients and steps, so ask first if any exist. */
   function startImport() {
     const url = recipeUrl.trim();
     if (!url) return;
-    if (formHasContent) setConfirmingImport(true);
+    if (formHasContent) setConfirmingImport("url");
     else runImport(url);
+  }
+
+  function startTextImport() {
+    const text = pasteText.trim();
+    if (!text) return;
+    if (formHasContent) setConfirmingImport("text");
+    else runTextImport(text);
   }
 
   const cleanTitle = title.trim();
@@ -785,37 +895,17 @@ export default function RecipeFormPage() {
                 value={recipeUrl}
                 onChange={(e) => {
                   setRecipeUrl(e.target.value);
-                  setConfirmingImport(false);
+                  setConfirmingImport(null);
                 }}
                 placeholder="https://…"
                 aria-label="Recipe URL"
                 className="mt-3 h-9 w-full rounded-pill border border-accent/35 bg-paper/[0.08] px-3.5 text-[13px] text-paper placeholder:text-paper/50 focus:outline-none focus:ring-2 focus:ring-accent"
               />
-              {confirmingImport ? (
-                <div
-                  role="alertdialog"
-                  aria-label="Replace the recipe so far?"
-                  className="mt-2"
-                >
-                  <p className="text-[12px] text-paper">
-                    Importing replaces the title, ingredients and steps you have
-                    now. Replace them?
-                  </p>
-                  <div className="mt-2 flex gap-2">
-                    <button
-                      onClick={() => runImport(recipeUrl.trim())}
-                      className="pill-accent flex-1"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      onClick={() => setConfirmingImport(false)}
-                      className="pill-outline flex-1"
-                    >
-                      Keep mine
-                    </button>
-                  </div>
-                </div>
+              {confirmingImport === "url" ? (
+                <ConfirmReplace
+                  onReplace={() => runImport(recipeUrl.trim())}
+                  onKeep={() => setConfirmingImport(null)}
+                />
               ) : (
                 <button
                   onClick={startImport}
@@ -840,10 +930,69 @@ export default function RecipeFormPage() {
                   </p>
                 ))}
               {parseError && (
-                <p role="alert" className="mt-2 text-[12px] text-white">
-                  ! {parseError}
-                </p>
+                <div className="mt-2 space-y-3">
+                  <p role="alert" className="text-[12px] text-white">
+                    ! {parseError}
+                  </p>
+                  <p className="text-[12px] text-paper">
+                    Some sites block imports. You can still get the recipe in:
+                  </p>
+                  <BookmarkletLink dark />
+                  <p className="text-[12px] text-paper">
+                    Or copy the recipe from the page and paste it as text.
+                  </p>
+                </div>
               )}
+
+              <div className="mt-3 border-t border-accent/35 pt-3">
+                {textOpen ? (
+                  <>
+                    <label
+                      htmlFor="recipe-text"
+                      className="text-[12px] font-semibold text-paper"
+                    >
+                      Paste the recipe text
+                    </label>
+                    <textarea
+                      id="recipe-text"
+                      value={pasteText}
+                      onChange={(e) => {
+                        setPasteText(e.target.value);
+                        setConfirmingImport(null);
+                      }}
+                      rows={6}
+                      placeholder={"Ingredients\n2 cups flour\n\nMethod\n1. Mix…"}
+                      className="mt-1.5 w-full resize-y rounded-tile border border-accent/35 bg-paper/[0.08] px-3 py-2 text-[13px] text-paper placeholder:text-paper/50 focus:outline-none focus:ring-2 focus:ring-accent"
+                    />
+                    {confirmingImport === "text" ? (
+                      <ConfirmReplace
+                        onReplace={() => runTextImport(pasteText.trim())}
+                        onKeep={() => setConfirmingImport(null)}
+                      />
+                    ) : (
+                      <button
+                        onClick={startTextImport}
+                        disabled={isParsing || !pasteText.trim()}
+                        className="pill-accent mt-2 w-full"
+                      >
+                        {isParsing ? "Reading…" : "Fill in from text"}
+                      </button>
+                    )}
+                    {textError && (
+                      <p role="alert" className="mt-2 text-[12px] text-white">
+                        ! {textError}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setTextOpen(true)}
+                    className="text-[12px] font-semibold text-accent hover:underline"
+                  >
+                    Paste the recipe text
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="card-surface order-first p-4 xl:order-none">
