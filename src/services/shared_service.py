@@ -17,6 +17,7 @@ from dependencies import get_current_user
 from models.recipe import RecipeOut, SharedRecipeOut
 from utils import photos
 from utils.db import SHARE_TOKEN_INDEX
+from utils.ingredients import structure
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ.get("RECIPE_TABLE", "RecipesTable"))
@@ -65,7 +66,7 @@ def save_copy(token: str = TokenParam, current_user_id: str = Depends(get_curren
         "recipe_id": str(uuid.uuid4()),
         "owner_id": current_user_id,
         "title": item.get("title", ""),
-        "ingredients": item.get("ingredients", []),
+        "ingredients": [structure(i) for i in item.get("ingredients", [])],
         "instructions": item.get("instructions", []),
         "recipe_tags": item.get("recipe_tags") or [],
         "servings": item.get("servings"),

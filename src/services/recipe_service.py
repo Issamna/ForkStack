@@ -24,6 +24,7 @@ from models.recipe import (
 )
 from utils import photos
 from utils.db import RECIPE_OWNER_INDEX, query_all
+from utils.ingredients import structure
 from utils.parser import ImportFailed, parse, parse_text, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
@@ -57,7 +58,7 @@ def create(recipe: RecipeIn, current_user_id: str = Depends(get_current_user)):
     item = {
         "recipe_id": recipe_id,
         "title": recipe.title,
-        "ingredients": [i.dict() for i in recipe.ingredients],
+        "ingredients": [structure(i.dict()) for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,
@@ -148,7 +149,7 @@ def update(
     updated = {
         "recipe_id": recipe_id,
         "title": recipe.title,
-        "ingredients": [i.dict() for i in recipe.ingredients],
+        "ingredients": [structure(i.dict()) for i in recipe.ingredients],
         "instructions": [s.dict() for s in recipe.instructions],
         "owner_id": current_user_id,
         "import_source_url": recipe.import_source_url,

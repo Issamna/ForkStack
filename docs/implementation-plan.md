@@ -336,6 +336,8 @@ Needs phase 2.
 
 ## Phase 15: Structured ingredients and generated types
 
+**Backend done locally 2026-11-15:** every save derives `amount`, `amount_max` (ranges) and `unit` (from `utils.ingredients.UNITS`) from the typed text, which is kept and shown as written. The shopping list reads the stored numbers. `shared/quantity-cases.json` pins one set of parse and format rules for both sides; the list now shows fractions ("2 1/2") like the recipe page. After deploying, run `src/scripts/backfill_amounts.py` (dry run, then `--apply`).
+
 Large. Unblocks ingredient search on the server and merging "1 cup" with "200 g".
 
 - Store quantity as a number and unit from a fixed list (`src/models/recipe.py:6-9` uses strings today), with a migration for existing recipes.

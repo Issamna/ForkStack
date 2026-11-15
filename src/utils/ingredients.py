@@ -7,8 +7,9 @@ shows two lines, but a false merge corrupts the count.
 """
 
 import re
+from decimal import Decimal
 
-from utils.quantity import normalize_name
+from utils.quantity import normalize_name, parse_amount
 
 # Words that describe preparation/amount-hedging, never the ingredient itself.
 # Used to drop whole comma-segments like ", finely chopped" or ", to taste".
@@ -124,6 +125,31 @@ def canonical_name(name) -> str:
 def canonical_unit(unit) -> str:
     u = normalize_name(unit).rstrip(".")
     return _UNIT_ALIASES.get(u, u)
+
+
+# The fixed list of units an ingredient's structured `unit` can take.
+UNITS = frozenset(_UNIT_ALIASES.values())
+
+
+def _number(val):
+    # DynamoDB stores numbers as Decimal and rejects floats.
+    return None if val is None else Decimal(str(round(val, 4)))
+
+
+def structure(ingredient: dict) -> dict:
+    """The ingredient with amount, amount_max and unit derived from its text.
+
+    One parser for every reader: the shopping list, scaling on the recipe
+    page and in cook mode all use these numbers instead of re-parsing.
+    """
+    low, high = parse_amount(ingredient.get("quantity"))
+    unit = canonical_unit(ingredient.get("measurement_type") or "")
+    return {
+        **ingredient,
+        "amount": _number(low),
+        "amount_max": _number(high),
+        "unit": unit if unit in UNITS else "",
+    }
 
 
 def item_key(name, unit) -> str:

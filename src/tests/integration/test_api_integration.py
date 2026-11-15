@@ -501,3 +501,40 @@ class TestPerWeekMigration:
         assert client.get("/shopping-list?week=2026-08-03").json()["items"][0]["name"] == "salt"
         # Re-running copies nothing and leaves newer data alone.
         assert migration.migrate(ddb.Table("OldPlan"), new_plan, "entries", apply=True) == {"copied": 0, "already_there": 2}
+
+
+class TestStructuredQuantities:
+    def test_saving_stores_derived_amounts(self, client):
+        recipe = make_recipe(
+            ingredients=[
+                {"name": "eggs", "quantity": "1-2", "measurement_type": ""},
+                {"name": "flour", "quantity": "1 1/2", "measurement_type": "cups", "amount": 99},
+                {"name": "salt", "quantity": "a pinch", "measurement_type": ""},
+            ]
+        )
+        rid = client.post("/recipes", json=recipe).json()["recipe_id"]
+        eggs, flour, salt = client.get(f"/recipes/{rid}").json()["ingredients"]
+        assert (eggs["amount"], eggs["amount_max"]) == (1, 2)
+        assert (flour["amount"], flour["unit"]) == (1.5, "cup")  # client's 99 ignored
+        assert salt["amount"] is None and salt["quantity"] == "a pinch"
+
+    def test_backfill_fills_old_recipes(self, client):
+        import importlib.util
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[2] / "scripts" / "backfill_amounts.py"
+        spec = importlib.util.spec_from_file_location("backfill_amounts", path)
+        backfill = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backfill)
+
+        table = boto3.resource("dynamodb", region_name="us-east-1").Table("RecipeTable")
+        table.put_item(Item={
+            "recipe_id": "old", "owner_id": USER, "title": "Old",
+            "ingredients": [{"name": "rice", "quantity": "400", "measurement_type": "grams"}],
+            "instructions": [],
+        })
+        assert backfill.backfill(table, apply=False) == 1
+        assert backfill.backfill(table, apply=True) == 1
+        rice = client.get("/recipes/old").json()["ingredients"][0]
+        assert (rice["amount"], rice["unit"]) == (400, "g")
+        assert backfill.backfill(table, apply=True) == 0

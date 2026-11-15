@@ -29,6 +29,7 @@ import boto3
 # local tables use the same definitions as the tests and AppStack.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from utils.db import TABLE_KEYS, table_definition
+from utils.ingredients import structure
 
 TABLES = list(TABLE_KEYS)
 
@@ -370,7 +371,9 @@ def main() -> int:
                 **({"share_token": f"local-share-token-{i:04d}"} if i % 5 == 0 else {}),
                 "import_source_url": r.get("import_source_url"),
                 "image_key": None,
-                **{k: v for k, v in r.items() if k != "import_source_url"},
+                **{k: v for k, v in r.items() if k not in ("import_source_url", "ingredients")},
+                # The same derived amounts the API stores on every save.
+                "ingredients": [structure(i) for i in r["ingredients"]],
             }
         )
     print(f"seeded {len(RECIPES)} recipes for {args.owner}")

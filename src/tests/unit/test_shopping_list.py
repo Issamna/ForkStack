@@ -50,7 +50,7 @@ class TestQuantityUtils:
         assert parse_servings("Serves 6") == 6
         assert parse_servings("4 servings") == 4
         assert format_quantity(5.0) == "5"
-        assert format_quantity(1.5) == "1.5"
+        assert format_quantity(1.5) == "1 1/2"  # shared rules: fractions below 10
 
 
 class TestCanonicalization:
@@ -158,10 +158,10 @@ class TestGenerate:
         # "medium onion (diced)" + "onion , chopped" pool onto one line:
         # 1 * 1.5 (scaled pasta) + 1 (salsa) = 2.5
         onion = items["onion"]
-        assert onion["quantity"] == "2.5"
+        assert onion["quantity"] == "2 1/2"
         assert sorted(onion["sources"]) == ["Salsa", "Tomato Pasta"]
         # garlic scaled 1 -> 1.5
-        assert items["garlic"]["quantity"] == "1.5"
+        assert items["garlic"]["quantity"] == "1 1/2"
         # salt has no number -> blank quantity, still listed
         assert items["salt"]["quantity"] == ""
         # aisle categories assigned

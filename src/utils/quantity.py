@@ -1,3 +1,4 @@
+import math
 import re
 from typing import Optional
 
@@ -47,6 +48,22 @@ def parse_quantity(text) -> Optional[float]:
     return total if found else None
 
 
+def parse_amount(text) -> tuple[Optional[float], Optional[float]]:
+    """(low, high) for a quantity string; high is None unless it's a range.
+
+    "1-2" -> (1, 2), "1 1/2" -> (1.5, None), "to taste" -> (None, None).
+    """
+    if text is None or not str(text).strip():
+        return None, None
+    parts = re.split(r"\s*(?:-|–|—|\bto\b)\s*", str(text).strip().lower())
+    if len(parts) > 1:
+        vals = [v for v in (parse_quantity(p) for p in parts) if v is not None]
+        if len(vals) >= 2:
+            return min(vals), max(vals)
+        return (vals[0], None) if vals else (None, None)
+    return parse_quantity(text), None
+
+
 def parse_servings(text) -> Optional[int]:
     """Pull a serving count out of a string like "4 servings" or "Serves 6"."""
     if text is None:
@@ -57,13 +74,33 @@ def parse_servings(text) -> Optional[int]:
     return int(m.group()) if m else None
 
 
+# Fractions read naturally for small spoon-and-cup amounts; above this,
+# amounts are weights and volumes and are rounded to whole units.
+_FRACTION_CEILING = 10
+_FRACTIONS = [("1/4", 0.25), ("1/3", 1 / 3), ("1/2", 0.5), ("2/3", 2 / 3), ("3/4", 0.75)]
+
+
+def _round_half_up(val: float) -> int:
+    # Python's round() rounds halves to even (12.5 -> 12); the frontend's
+    # Math.round rounds them up. The shared cases pin the latter.
+    return int(math.floor(val + 0.5))
+
+
 def format_quantity(val: Optional[float]) -> str:
+    """Display text for an amount. Same rules as web/src/lib/quantity.ts,
+    pinned by shared/quantity-cases.json."""
     if val is None:
         return ""
-    r = round(val, 2)
-    if abs(r - round(r)) < 1e-9:
-        return str(int(round(r)))
-    return f"{r:g}"
+    if abs(val - round(val)) < 1e-9:
+        return str(int(round(val)))
+    if val >= _FRACTION_CEILING:
+        return str(_round_half_up(val))
+    whole = math.floor(val)
+    rest = val - whole
+    for label, frac in _FRACTIONS:
+        if abs(rest - frac) < 0.02:
+            return f"{whole} {label}" if whole else label
+    return f"{_round_half_up(val * 100) / 100:g}"
 
 
 def normalize_name(name) -> str:

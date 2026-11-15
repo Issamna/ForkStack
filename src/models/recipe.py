@@ -5,8 +5,16 @@ from typing import List, Optional
 
 class Ingredient(BaseModel):
     name: str
+    # What the cook typed ("1 1/2", "1-2", "a pinch"), shown as written.
     quantity: str
     measurement_type: Optional[str] = ""
+    # Derived by the server from quantity and measurement_type on every save
+    # (utils.ingredients.structure); anything a client sends is replaced.
+    # amount_max is set only for ranges; unit is "" when it isn't one of
+    # utils.ingredients.UNITS.
+    amount: Optional[float] = None
+    amount_max: Optional[float] = None
+    unit: Optional[str] = None
 
 
 class InstructionStep(BaseModel):

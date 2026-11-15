@@ -72,7 +72,10 @@ def _generate_items(user_id: str, week: str, prev_items: list) -> list:
                     "sources": [],
                 },
             )
-            qty = parse_quantity(ing.get("quantity"))
+            # Stored amounts (derived on save); a range buys its upper bound.
+            # Recipes saved before amounts existed are parsed here instead.
+            stored = ing.get("amount_max") or ing.get("amount")
+            qty = float(stored) if stored is not None else parse_quantity(ing.get("quantity"))
             if qty is not None:
                 slot["total"] += qty * scale
                 slot["num"] = True
