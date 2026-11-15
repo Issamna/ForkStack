@@ -9,7 +9,7 @@ the old homegrown JWTs.
 | Piece | Where it lives | Deployed by |
 | --- | --- | --- |
 | Backend (Lambda, API Gateway, DynamoDB, photo bucket) | `AppStack` | `npx cdk deploy AppStack` in CI |
-| Frontend | `gh-pages` branch, served at `/ForkStack/` | `peaceiris/actions-gh-pages` in CI |
+| Frontend | `FrontendStack` (S3 + CloudFront), served at `/` from `https://ds0s04vkdxys7.cloudfront.net` | `npx cdk deploy FrontendStack` in CI, after the backend |
 
 ## One-time AWS setup (required before the first CI deploy)
 

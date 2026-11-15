@@ -41,4 +41,4 @@ If an item turns out bigger than expected, stop, say so, and propose splitting i
 When the agreed items are done:
 
 1. `git pull`, then run the `finalize` skill — full checks and docs sync (CLAUDE.md, code-map) covering **all** changes on the branch, including the owner's commits.
-2. Push the branch and hand off. Since there's no PR CI and merging ships the frontend (GitHub Pages on `main`) and may need a `cdk deploy` for the backend, **merge and deploy are the owner's call** — summarize what's on the branch and what deploying entails, don't merge to `main` or deploy yourself.
+2. Push the branch and hand off. Since there's no PR CI and merging ships the frontend (FrontendStack on CloudFront, from `main`) and may need a `cdk deploy` for the backend, **merge and deploy are the owner's call** — summarize what's on the branch and what deploying entails, don't merge to `main` or deploy yourself.

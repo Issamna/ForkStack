@@ -15,9 +15,9 @@ from pathlib import Path
 class FrontendStack(Stack):
     """S3 + CloudFront hosting for the React frontend.
 
-    Mirror of the GitHub Pages site so the app stays reachable independent of
-    GitHub's Pages deployment pipeline. Built from web/dist-cloudfront (Vite
-    build with base "/").
+    The site's home: deploy.yml deploys this stack after AppStack. (GitHub
+    Pages is no longer used; the repository is going private.) Built from
+    web/dist-cloudfront (Vite build with base "/").
     """
 
     def __init__(self, scope: Construct, id: str, **kwargs):
@@ -34,9 +34,7 @@ class FrontendStack(Stack):
         # Security response headers. The four standard headers are enforced;
         # the CSP is sent Report-Only (violations logged in the browser console,
         # nothing blocked) so it can be tuned against the real app before being
-        # promoted to an enforcing Content-Security-Policy. NB: these apply only
-        # to the CloudFront copy -- the primary GitHub Pages deployment can't set
-        # custom response headers.
+        # promoted to an enforcing Content-Security-Policy.
         # Clerk loads its JS from and talks to the instance's Frontend API
         # (*.clerk.accounts.dev for a dev instance) and renders components in a
         # worker/iframe, so those origins are allowed for script/connect/frame/
