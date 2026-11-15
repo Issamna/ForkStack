@@ -89,23 +89,13 @@ class TestPagesWithNoRecipe:
         assert excinfo.value.reason == "no_recipe"
 
 
-class TestArticleMistakenForRecipe:
-    """Parser weakness, pinned so a change to it is noticed.
-
-    The heuristic keeps any <li> containing a word from MEASURE_UNITS, and
-    that set includes "can". An article whose list says "a starter can be
-    kept..." is therefore returned as a recipe, with sentences as ingredients
-    and history paragraphs as steps. This is the case the UI's best-guess
-    warning exists for.
+class TestArticleIsNotARecipe:
+    """An article whose list says "a starter can be kept..." used to come back
+    as a recipe, because the heuristic kept any <li> containing a unit word
+    such as "can". Ingredient lines must now start with an amount or a unit.
     """
 
-    def test_article_is_returned_as_a_heuristic_result(self):
-        result = parse(load("wikipedia_article.html"), URL)
-
-        assert result["source"] == "heuristic"
-        assert len(result["ingredients"]) == 2
-        # Sentences, not ingredients: nothing was split into quantity or unit.
-        assert all(i["quantity"] == "" and i["measurement_type"] == "" for i in result["ingredients"])
-        assert result["ingredients"][0]["name"] == "A starter can be kept alive for many years."
-        # History paragraphs became "steps".
-        assert len(result["instructions"]) == 3
+    def test_article_with_unit_words_in_sentences_is_rejected(self):
+        with pytest.raises(ImportFailed) as excinfo:
+            parse(load("wikipedia_article.html"), URL)
+        assert excinfo.value.reason == "no_recipe"

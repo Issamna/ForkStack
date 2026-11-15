@@ -334,10 +334,18 @@ def bs4_scraper(html: str):
     """Last-resort heuristic scrape for pages with no structured recipe data."""
     soup = BeautifulSoup(html, "html.parser")
 
+    # An ingredient line starts with an amount or a unit ("2 cups flour",
+    # "pinch of salt"). Matching a unit word anywhere in the line let ordinary
+    # sentences through ("A starter can be kept..."), turning articles into
+    # recipes.
+    def looks_like_ingredient(text: str) -> bool:
+        split = parse_ingredient(text)
+        return bool(split["quantity"] or split["measurement_type"])
+
     ingredients_raw = [
-        li.get_text(strip=True)
-        for li in soup.select("li")
-        if any(unit in li.text.lower().split() for unit in MEASURE_UNITS)
+        text
+        for text in (li.get_text(strip=True) for li in soup.select("li"))
+        if text and looks_like_ingredient(text)
     ]
 
     instructions_raw = [
