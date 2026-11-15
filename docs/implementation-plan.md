@@ -25,7 +25,7 @@ Ask before starting the task that depends on each. Do not guess.
 | D2 | Commit `web/package-lock.json`? **Answered 2026-11-14: yes; CI and deploy use `npm ci`.** | 1.4 |
 | D3 | Track `.ergo/` in git, or keep it local? **Answered 2026-11-14: keep it local (gitignored).** | 0.2 |
 | D4 | Which analytics tool, if any. **Answered 2026-11-15: none for now; skip 6.3.** | 6.3 |
-| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? **Answered 2026-11-15: show everything, credit and link the source. Revised the same day (see phase 8): no share tokens; Public/Private per recipe, public recipes readable and listed for anyone without an account, search engines may index them. Rate limiting: the global throttle for now; per-client limiting is an open item before deploy.** | 8 |
+| D5 | Share links: show the method text and photo that came from another site, or only title, ingredients and a link to the source? **Answered 2026-11-15: show everything, credit and link the source. Revised the same day (see phase 8): no share tokens; Public/Private per recipe, public recipes readable and listed for anyone without an account, search engines may index them. Rate limiting: decided 2026-11-15, no per-client limiting; the existing stage throttle stays as it is.** | 8 |
 | D6 | Domain name, and who registers it. Needed for a Clerk production instance. | 11 |
 | D7 | What the footer says about who runs the site, and a contact address. **Answered 2026-11-15: "A personal project", no name; contact through the existing Report a problem form.** | 5.4 |
 | D9 | Add this repo's real checks to the Ergo pipeline? **Answered 2026-11-14: yes, all five in the table under task 0.5. Done; pytest runs from `.venv`.** | 0.5 |
@@ -286,7 +286,7 @@ Done when: listing recipes issues a query, not a scan, and all tests pass.
 - The recipes list shows saved recipes marked as saved, with Remove. Opening a saved recipe is read-only; Edit asks to make a copy, then opens the copy in the editor.
 - The signed-in Discover tab goes; the public list replaces it.
 
-**Rate limiting:** the API has one global throttle of 25 requests a second for everyone (`app_stack.py`). Public pages make a per-client limit more important. Options: put the API behind CloudFront with a rate rule (WAF, about $6 a month), or API Gateway usage plans. Agree the approach and its cost with the owner before deploying.
+**Rate limiting: not adding any.** The owner decided on 2026-11-15 that a per-client limit is more than this project needs. The stage throttle that was already in `app_stack.py` (25 requests a second, burst 50, for all callers together) stays as it is, and the 4XX-burst alarm from phase 6 reports unusual traffic.
 
 **Limit to know about:** a link preview per public recipe needs tags written by a server. GitHub Pages cannot do that. It becomes possible after phase 11.
 
