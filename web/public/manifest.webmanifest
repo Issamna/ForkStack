@@ -1,6 +1,6 @@
 {
-  "name": "fork-stack — a minimal recipe book",
-  "short_name": "fork-stack",
+  "name": "ForkStack — a minimal recipe book",
+  "short_name": "ForkStack",
   "description": "Your recipes, your week's plan, and the shopping list that falls out of it.",
   "start_url": "recipes",
   "scope": "./",
