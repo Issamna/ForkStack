@@ -11,7 +11,7 @@ ForkStack is a personal recipe app: a FastAPI backend running as a single AWS La
 - `src/` — FastAPI backend (the Lambda deployment package). This is a self-rooted Python package: modules import each other as top-level (`from services import ...`, `from api import app`), so **the backend runs with `src/` as the working directory / import root**, not the repo root.
 - `infrastructure/` — CDK stack definitions (`app_stack.py` = backend, `frontend_stack.py` = frontend hosting).
 - `app.py` + `cdk.json` — CDK app entrypoint (`python3 app.py`).
-- `web/` — React 19 + Vite frontend (TypeScript, Tailwind, Clerk for auth). Pages in `web/src/pages/`, the typed fetch layer in `web/src/lib/api.ts`. `/` is the **public** marketing landing page (`LandingPage.tsx`, Clerk modal sign-in); everything else sits behind `RequireAuth`. Clerk's `signInUrl`/`path`/`fallbackRedirectUrl` are origin-relative, so they're all prefixed with `import.meta.env.BASE_URL` — a bare `/sign-in` breaks on GitHub Pages, which serves the app from `/ForkStack/`.
+- `web/` — React 19 + Vite frontend (TypeScript, Tailwind, Clerk for auth). Pages in `web/src/pages/`, the typed fetch layer in `web/src/lib/api.ts`. `/` is the **public** marketing landing page (`LandingPage.tsx`, Clerk modal sign-in). Also public: `/privacy`, `/discover` (all public recipes), `/r/:id` and `/r/:id/cook` (one public recipe) and `/sample` (a recipe bundled in `web/src/sample/recipe.ts`). Everything else sits behind `RequireAuth`. Clerk's `signInUrl`/`path`/`fallbackRedirectUrl` are origin-relative, so they're all prefixed with `import.meta.env.BASE_URL` — a bare `/sign-in` breaks on GitHub Pages, which serves the app from `/ForkStack/`.
 
 ## Commands
 

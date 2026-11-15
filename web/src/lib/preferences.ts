@@ -11,7 +11,6 @@
 const KEYS = {
   weekStart: "mp_week_start", // read by the meal plan and shopping list
   defaultServings: "fs_default_servings",
-  defaultPublic: "fs_default_public",
   listView: "fs_list_view",
 } as const;
 
@@ -24,13 +23,6 @@ export function getDefaultServings(): number | "" {
 export function setDefaultServings(v: number | "") {
   if (v === "") localStorage.removeItem(KEYS.defaultServings);
   else localStorage.setItem(KEYS.defaultServings, String(v));
-}
-
-export function getDefaultPublic(): boolean {
-  return localStorage.getItem(KEYS.defaultPublic) === "1";
-}
-export function setDefaultPublic(v: boolean) {
-  localStorage.setItem(KEYS.defaultPublic, v ? "1" : "0");
 }
 
 export function getListView(): ListView {

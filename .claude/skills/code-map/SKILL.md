@@ -41,8 +41,12 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 | Route | Page (`web/src/pages/`) |
 |---|---|
 | `/` | `LandingPage` (public; signed-in users are redirected to `/recipes`, so mock auth always lands on `/recipes`) |
+| `/privacy` | `PrivacyPage` (public; what is stored and who can see it) |
+| `/discover` | `DiscoverPage` (public list of every public recipe, no sign-in) |
+| `/r/:id`, `/r/:id/cook` | `PublicRecipePage`, `PublicCookPage` (a public recipe for anyone; Save, or sign up then save via `?save=1`) |
+| `/sample`, `/sample/cook` | the same pages with `sample`: the recipe bundled in `web/src/sample/recipe.ts`, no API call |
 | `/sign-in/*`, `/sign-up/*` | `SignInPage`, `SignUpPage` (embedded Clerk `<SignIn>`/`<SignUp>`) |
-| `/recipes`, `/recipes/new`, `/recipes/:id`, `/recipes/:id/edit` | `RecipesPage`, `RecipeFormPage`, `RecipeDetailPage` |
+| `/recipes`, `/recipes/new`, `/recipes/:id`, `/recipes/:id/edit` | `RecipesPage` (Mine / Public / Saved), `RecipeFormPage`, `RecipeDetailPage` (another user's public recipe is read-only: Save or Remove, and Edit makes a copy) |
 | `/recipes/:id/cook` | `CookModePage` (step-by-step view with step timers; outside the app shell, still behind `RequireAuth`) |
 | `/meal-plan` | `MealPlanPage` |
 | `/shopping-list` | `ShoppingListPage` |
@@ -51,9 +55,10 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 ### Frontend lib (`web/src/lib/`)
 - `api.ts` — the single typed fetch layer (`api.recipes/mealPlan/shoppingList/users/feedback`); attaches the auth token to every request. Base URL from `VITE_API_BASE` (falls back to the deployed API Gateway).
 - `auth.tsx` — auth façade over Clerk with a mock (`VITE_AUTH_MODE=mock`): `AuthProvider`, `useAuth`, `useCurrentUser`, `SignInButton`, `UserButton`, `getAuthToken`.
+- Shared views in `web/src/components/`: `RecipeView` (recipe hero, scaled ingredients, method; signed-in and public pages), `CookView` (cook mode for both), `PublicHeader`, `usePublicRecipe`, `Landing*` (landing page parts).
 - `paths.ts` — `appUrl(path)`: prefixes `BASE_URL` for Clerk URL props (not for router `to=`).
 - `photoUpload.ts` — `uploadRecipePhoto(file)`: downscales to 1200px JPEG, gets a presigned POST from `api.recipes.photoUpload`, uploads straight to S3, returns the `image_key`.
-- `preferences.ts` — per-device cooking preferences in localStorage (week start, default servings, default public, shopping-list view).
+- `preferences.ts` — per-device cooking preferences in localStorage (week start, default servings, shopping-list view). New recipes always start private.
 - `steps.ts` — `suggestIngredientsForStep`: guesses which ingredients a step uses (editor and cook mode).
 - `duration.ts` — parse and format step/timer durations (`parseDuration`, `parseTimerInput`, `formatClock`).
 - `useTimers.ts` — `useTimers` hook: kitchen timers for cook mode, stored as end times, with a beep on finish.
