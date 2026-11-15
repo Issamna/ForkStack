@@ -86,6 +86,15 @@ export default function RecipesPage() {
     return [...matched].sort((a, b) => a.title.localeCompare(b.title));
   }, [all, scope, filter, userId]);
 
+  // The list heading names the chip that is selected and counts the rows shown.
+  const listLabel =
+    scope === "mine"
+      ? "All recipes"
+      : scope === "public"
+        ? "Public recipes"
+        : "Saved recipes";
+  const recipeWord = (n: number) => (n === 1 ? "recipe" : "recipes");
+
   /** recipe_id -> first planned day this week, for the day chip on a row. */
   const plannedDay = useMemo(() => {
     const map = new Map<string, string>();
@@ -113,8 +122,8 @@ export default function RecipesPage() {
     });
     [...byLetter.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .forEach(([letter, rows], i) => {
-        out.push({ label: i === 0 ? `All recipes · ${letter}` : letter, rows });
+      .forEach(([letter, rows]) => {
+        out.push({ label: letter, rows });
       });
     return out;
   }, [visible, plannedDay]);
@@ -293,7 +302,7 @@ export default function RecipesPage() {
                 ref={filterRef}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder={`Filter ${visible.length} recipes`}
+                placeholder={`Filter ${visible.length} ${recipeWord(visible.length)}`}
                 aria-label="Filter recipes"
                 className="search-pill pr-10"
               />
@@ -421,6 +430,12 @@ export default function RecipesPage() {
                   </>
                 )}
               </div>
+            )}
+
+            {!loading && !recipesLoad.error && visible.length > 0 && (
+              <h2 className="eyebrow px-3 pb-1 pt-3">
+                {listLabel} · {visible.length}
+              </h2>
             )}
 
             {!loading &&

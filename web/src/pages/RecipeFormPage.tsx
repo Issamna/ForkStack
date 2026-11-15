@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -516,6 +517,24 @@ export default function RecipeFormPage() {
           ) : (
             <p className="meta">Loading recipe…</p>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // Another user's recipe comes back without an owner. The server would refuse
+  // the save, so don't offer the editor.
+  if (editing && recipeLoad.data && !recipeLoad.data.owner_id) {
+    return (
+      <div className="px-4 pb-10 pt-4 sm:px-[22px]">
+        <div className="card-surface p-10 text-center">
+          <p className="text-[14px] text-textgray">
+            This is someone else’s recipe. To change it, open it and choose
+            Edit to make your own copy.
+          </p>
+          <Link to={`/recipes/${id}`} className="pill-outline mt-4 inline-flex">
+            Open recipe
+          </Link>
         </div>
       </div>
     );

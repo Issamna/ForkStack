@@ -242,6 +242,61 @@ test.describe("signed in", () => {
     }
   });
 
+  test("the Saved list's heading and filter match the one saved recipe", async ({
+    page,
+    request,
+  }) => {
+    const id = await publicId(request, "Overnight Oats");
+    try {
+      await request.post(`${API}/recipes/${id}/save`, { headers: AUTH, data: {} });
+      await page.goto("/recipes");
+      await page.locator("button.index-row").first().waitFor();
+
+      await page.getByRole("button", { name: /^Saved \d+$/ }).click();
+      await expect(
+        page.getByRole("heading", { name: "Saved recipes · 1" }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Filter recipes")).toHaveAttribute(
+        "placeholder",
+        "Filter 1 recipe",
+      );
+      await expect(page.locator("button.index-row")).toHaveCount(1);
+
+      // The other chips and the filter box keep label and count in step.
+      await page.getByRole("button", { name: /^Public \d+$/ }).click();
+      await expect(
+        page.getByRole("heading", { name: /^Public recipes · \d+$/ }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: /^Mine \d+$/ }).click();
+      await expect(
+        page.getByRole("heading", { name: /^All recipes · \d+$/ }),
+      ).toBeVisible();
+      await page.getByLabel("Filter recipes").fill("chicken fried");
+      await expect(
+        page.getByRole("heading", { name: "All recipes · 1" }),
+      ).toBeVisible();
+    } finally {
+      await request.delete(`${API}/recipes/${id}/save`, { headers: AUTH });
+    }
+  });
+
+  test("editing someone else's recipe shows a message, not the editor", async ({
+    page,
+    request,
+  }) => {
+    const id = await publicId(request, "Overnight Oats");
+    await page.goto(`/recipes/${id}/edit`);
+    await expect(
+      page.getByText(/This is someone else.s recipe\. To change it, open it/),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open recipe" })).toHaveAttribute(
+      "href",
+      `/recipes/${id}`,
+    );
+    await expect(page.getByRole("button", { name: "Save recipe" })).toHaveCount(0);
+    await expect(page.getByLabel("Recipe title")).toHaveCount(0);
+  });
+
   test("the owner sees the public link with Copy on a public recipe", async ({
     page,
     context,
