@@ -102,23 +102,15 @@ export const api = {
   shoppingList: {
     // Generating saves the week, so each one moves its version on. Two at the
     // same moment for one week (the page loading twice in development) share
-    // one request, or the later response would carry a version the server has
-    // already passed. From another tab the server saves conditionally and can
-    // answer 409; generating again is safe and gives the latest.
+    // one request, or the earlier response would carry a version the server
+    // has already passed. (The server retries its own write on a collision.)
     generate: (week: string) => {
       const pending = generating.get(week);
       if (pending) return pending;
-      const run = () =>
-        req<ShoppingList>(`/shopping-list/generate?week=${week}`, {
-          method: "POST",
-          body: "{}",
-        });
-      const request = run()
-        .catch((err: unknown) => {
-          if (err instanceof ApiError && err.status === 409) return run();
-          throw err;
-        })
-        .finally(() => generating.delete(week));
+      const request = req<ShoppingList>(`/shopping-list/generate?week=${week}`, {
+        method: "POST",
+        body: "{}",
+      }).finally(() => generating.delete(week));
       generating.set(week, request);
       return request;
     },
