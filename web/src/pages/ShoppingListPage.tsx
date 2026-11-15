@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import LoadError from "../components/LoadError";
+import OfflineNotice from "../components/OfflineNotice";
 import UnsavedBanner from "../components/UnsavedBanner";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { CATEGORY_ORDER, categoryLabel } from "../lib/categories";
 import { recipeImage } from "../lib/imageHelper";
-import type { MealEntry, ShoppingItem } from "../lib/types";
+import { isNetworkError, readList, storeList } from "../lib/offlineCopy";
+import type { MealEntry, ShoppingItem, ShoppingList } from "../lib/types";
 import { getListView } from "../lib/preferences";
 import { useLoad } from "../lib/useLoad";
 import { useSaver } from "../lib/useSaver";
@@ -24,6 +27,7 @@ export default function ShoppingListPage() {
   // Falls back to the user's own week start, not a hardcoded Monday -- the
   // list has to describe the same week the meal plan does.
   const week = searchParams.get("week") || currentWeekIso();
+  const { userId } = useAuth();
 
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [entries, setEntries] = useState<MealEntry[]>([]);
@@ -36,17 +40,46 @@ export default function ShoppingListPage() {
   // Generate fresh from the current plan on open (checks are preserved).
   const list = useLoad(() => api.shoppingList.generate(week), [week]);
   const loading = list.loading;
+
+  // When the load failed because the connection is down (not because the
+  // server refused), show the copy kept from the last load of this week.
+  const stored = useMemo(
+    () =>
+      list.error && isNetworkError(list.error) ? readList(userId, week) : null,
+    [list.error, userId, week],
+  );
+  const source: ShoppingList | undefined = list.data ?? stored ?? undefined;
+  // True once a refresh has reached the server, which ends the offline notice.
+  const [recovered, setRecovered] = useState(false);
+  useEffect(() => {
+    setRecovered(false);
+  }, [week]);
+  const showingCopy = !!stored && !list.data && !recovered;
+
   // Adding or ticking saves the whole list, so it must not run before the list
   // has loaded: `items` would be empty and the save would erase the real one.
-  const listReady = !!list.data;
+  const listReady = !!source;
 
   // Copy a finished load into editable state during render, so there is no
   // frame showing the previous week's list under the new week's heading.
-  const [seeded, setSeeded] = useState(list.data);
-  if (list.data !== seeded) {
-    setSeeded(list.data);
-    if (list.data) setItems(list.data.items || []);
+  const [seeded, setSeeded] = useState(source);
+  if (source !== seeded) {
+    setSeeded(source);
+    if (source) setItems(source.items || []);
   }
+
+  // Keep what the server last sent, for reading when the connection is down.
+  const remember = useCallback(
+    (res: { items?: ShoppingItem[]; version: number }, w: string) => {
+      if (res.items) {
+        storeList(userId, { week: w, items: res.items, version: res.version });
+      }
+    },
+    [userId],
+  );
+  useEffect(() => {
+    if (list.data) remember(list.data, week);
+  }, [list.data, week, remember]);
 
   useEffect(() => {
     api.mealPlan
@@ -67,22 +100,27 @@ export default function ShoppingListPage() {
       api.shoppingList.save(w, next, version),
     // The server assigns categories, so sync back its version of the list.
     (w, res) => {
+      remember(res, w);
       if (w === weekRef.current && res.items) setItems(res.items);
     },
   );
   // Each save carries the version last read or saved, so a list changed in
   // another tab or device is refused (a conflict) instead of overwritten.
   const { sync, resolve } = saver;
+  // A stored copy carries the version it was taken at, so ticks made while it
+  // is on screen are checked against it: another device's change is a 409.
   useEffect(() => {
-    if (list.data) sync(week, list.data.version);
-  }, [list.data, week, sync]);
+    if (source) sync(week, source.version);
+  }, [source, week, sync]);
 
   // Replaces what is on screen with the server's copy of this week.
   const reload = useCallback(async () => {
     const res = await api.shoppingList.get(week);
+    remember(res, week);
     setItems(res.items || []);
     resolve(week, res.version);
-  }, [week, resolve]);
+    setRecovered(true);
+  }, [week, resolve, remember]);
 
   const save = useCallback(
     (next: ShoppingItem[]) => {
@@ -109,6 +147,8 @@ export default function ShoppingListPage() {
       const before = saver.version();
       const res = await api.shoppingList.generate(week);
       sync(week, res.version);
+      remember(res, week);
+      setRecovered(true);
       // The user changed the list while this ran; their version is newer.
       if (saver.version() !== before) return;
       setItems(res.items || []);
@@ -119,6 +159,18 @@ export default function ShoppingListPage() {
       setGenerating(false);
     }
   }
+
+  // Back online while showing the stored copy: send any ticks made meanwhile,
+  // then read the list again. `regenerate` stops if the ticks are refused, so
+  // another device's newer list is never overwritten.
+  const regenerateRef = useRef(regenerate);
+  regenerateRef.current = regenerate;
+  useEffect(() => {
+    if (!showingCopy) return;
+    const onOnline = () => void regenerateRef.current();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [showingCopy]);
 
   // Addressed by index, not object identity: every save swaps in fresh objects
   // from the server, so an `i === item` comparison matches nothing once a
@@ -272,6 +324,16 @@ export default function ShoppingListPage() {
         </div>
       </div>
 
+      {showingCopy && stored && (
+        <OfflineNotice
+          what="list"
+          savedAt={stored.savedAt}
+          onRetry={() => void regenerate()}
+          retrying={generating}
+        >
+          Ticks are saved when you're back online.
+        </OfflineNotice>
+      )}
       <UnsavedBanner
         count={saver.unsaved}
         retrying={saver.retrying}
@@ -290,7 +352,7 @@ export default function ShoppingListPage() {
         <section className="card-surface min-w-0 flex-1 p-4 sm:p-[18px]">
           {loading && <p className="meta py-8 text-center">Building your list…</p>}
 
-          {list.error && (
+          {list.error && !stored && (
             <div className="py-10">
               <LoadError
                 message="We couldn't load your shopping list. Check your connection and try again."
@@ -299,7 +361,7 @@ export default function ShoppingListPage() {
             </div>
           )}
 
-          {!loading && !list.error && !rows.length && (
+          {!loading && !!source && !rows.length && (
             <div className="mx-auto max-w-sm py-10 text-center">
               <div className="mb-3 text-4xl">🛒</div>
               <p className="mb-1 font-serif text-[17px] font-semibold text-primary">
@@ -315,7 +377,7 @@ export default function ShoppingListPage() {
             </div>
           )}
 
-          {!loading && !list.error && rows.length > 0 && (
+          {!loading && !!source && rows.length > 0 && (
             <div className="gap-x-[26px] sm:columns-2">
               {groups.map((group) => (
                 <div key={group.label} className="mb-5 break-inside-avoid">

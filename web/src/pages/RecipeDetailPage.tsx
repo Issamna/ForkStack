@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import LoadError from "../components/LoadError";
 import Modal from "../components/Modal";
+import OfflineNotice from "../components/OfflineNotice";
 import PlanDialog from "../components/PlanDialog";
 import RecipeView, {
   publicRecipeUrl,
@@ -10,6 +11,7 @@ import RecipeView, {
 } from "../components/RecipeView";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
+import { isNetworkError, readRecipe, storeRecipe } from "../lib/offlineCopy";
 import { useLoad } from "../lib/useLoad";
 import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, ShoppingItem } from "../lib/types";
@@ -22,7 +24,26 @@ export default function RecipeDetailPage() {
   const weekIso = useMemo(currentWeekIso, []);
 
   const recipeLoad = useLoad(() => api.recipes.get(id ?? ""), [id]);
-  const recipe = recipeLoad.data;
+  // When the load failed because the connection is down (not because the
+  // server refused), show the last recipe opened, if it is this one.
+  const stored = useMemo(
+    () =>
+      recipeLoad.error && isNetworkError(recipeLoad.error)
+        ? readRecipe(userId, id)
+        : null,
+    [recipeLoad.error, userId, id],
+  );
+  const recipe = recipeLoad.data ?? stored?.recipe;
+  const { data: loaded, retry: retryLoad } = recipeLoad;
+  useEffect(() => {
+    if (loaded) storeRecipe(userId, loaded);
+  }, [loaded, userId]);
+  useEffect(() => {
+    if (!stored) return;
+    const onOnline = () => retryLoad();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [stored, retryLoad]);
   const [showConfirm, setShowConfirm] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [savedChoice, setSavedChoice] = useState<{
@@ -213,6 +234,16 @@ export default function RecipeDetailPage() {
       <Link to="/recipes" className="meta hover:text-terracotta">
         ‹ Back to recipes
       </Link>
+
+      {stored && !recipeLoad.data && (
+        <OfflineNotice
+          what="recipe"
+          savedAt={stored.savedAt}
+          onRetry={recipeLoad.retry}
+        >
+          Changes need a connection.
+        </OfflineNotice>
+      )}
 
       <RecipeView
         recipe={recipe}
