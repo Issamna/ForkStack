@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from utils.ingredients import UNITS, structure
-from utils.quantity import format_quantity, parse_amount
+from utils.quantity import format_quantity, parse_amount, parse_quantity
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[3] / "shared" / "quantity-cases.json").read_text()
@@ -27,6 +27,15 @@ def test_parse(text, expected):
 @pytest.mark.parametrize("value,text", CASES["format"])
 def test_format(value, text):
     assert format_quantity(value) == text
+
+
+class TestParseQuantity:
+    def test_to_inside_a_word_is_not_a_range(self):
+        assert parse_quantity("1 potato") == 1.0
+        assert parse_quantity("2 tomatoes 1/2") == 2.5
+
+    def test_to_between_numbers_is_a_range(self):
+        assert parse_quantity("1 to 2") == 2.0
 
 
 class TestStructure:

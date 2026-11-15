@@ -96,9 +96,18 @@ export function formatQuantity(n: number | null): string {
   return String(Math.floor(n * 100 + 0.5) / 100);
 }
 
-/** Scales a quantity text; a range scales at both ends. Unparseable text is returned as is. */
+const UNICODE_CLASS = Object.keys(UNICODE_FRACTIONS).join("");
+const NUMBER = `(?:\\d+\\/\\d+|\\d+\\s+\\d+\\/\\d+|\\d+(?:\\.\\d+)?\\s*[${UNICODE_CLASS}]|[${UNICODE_CLASS}]|\\d+(?:\\.\\d+)?)`;
+/** The whole text is a number or a range of two: no unit, note or other words. */
+const WHOLE_QUANTITY = new RegExp(`^${NUMBER}(?:\\s*(?:-|–|—|to)\\s*${NUMBER})?$`, "i");
+
+/**
+ * Scales a quantity text; a range scales at both ends. Text that is not purely
+ * a quantity ("a pinch", "2 large", "1 (14 oz)") is returned as is.
+ */
 export function scaleQuantity(quantity: string, factor: number): string {
   if (factor === 1) return quantity;
+  if (!WHOLE_QUANTITY.test(quantity.trim())) return quantity;
   const [low, high] = parseAmount(quantity);
   if (low === null) return quantity;
   const scaled = formatQuantity(low * factor);

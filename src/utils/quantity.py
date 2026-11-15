@@ -22,7 +22,7 @@ def parse_quantity(text) -> Optional[float]:
     if not s:
         return None
 
-    parts = re.split(r"\s*(?:-|–|—|to)\s*", s)
+    parts = re.split(r"\s*(?:-|–|—|\bto\b)\s*", s)
     if len(parts) > 1:
         vals = [v for v in (parse_quantity(p) for p in parts) if v is not None]
         return max(vals) if vals else None

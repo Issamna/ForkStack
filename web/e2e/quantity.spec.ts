@@ -38,6 +38,10 @@ test.describe("scaleQuantity", () => {
     ["350", 1.5, "525"],
     ["a pinch", 2, "a pinch"],
     ["to taste", 2, "to taste"],
+    ["2 large", 2, "2 large"],
+    ["1 (14 oz)", 2, "1 (14 oz)"],
+    ["½", 2, "1"],
+    ["1 to 2", 2, "2-4"],
   ];
   for (const [quantity, factor, expected] of scaled) {
     test(`${quantity} x ${factor}`, () => {
