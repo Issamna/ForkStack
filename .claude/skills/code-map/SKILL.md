@@ -14,7 +14,7 @@ Runs rooted at `src/` — modules import as top-level (`from services import ...
 
 | Prefix | Router (`services/`) | Model (`models/`) | Table env var | Notes |
 |---|---|---|---|---|
-| `/recipes` | `recipe_service.py` | `recipe.py` (`RecipeIn/Out`, `InstructionStep`, `PhotoUploadIn/Out`, `URLIn`, `RecipeTag`) | `RECIPE_TABLE`, `SAVED_RECIPE_TABLE` | CRUD + `/search` + `/{id}/pdf` (base64) + `/parse-url`, `/parse-html`, `/parse-text` (import) + `POST /photo-upload` (presigned S3 POST) + `POST/DELETE /{id}/save` (save another user's public recipe as a pointer) + `POST /{id}/copy` (own copy) |
+| `/recipes` | `recipe_service.py` | `recipe.py` (`RecipeIn/Out`, `InstructionStep`, `PhotoUploadIn/Out`, `URLIn`, `RecipeTag`) | `RECIPE_TABLE`, `SAVED_RECIPE_TABLE` | CRUD + `/{id}/pdf` (base64) + `/parse-url`, `/parse-html`, `/parse-text` (import) + `POST /photo-upload` (presigned S3 POST) + `POST/DELETE /{id}/save` (save another user's public recipe as a pointer) + `POST /{id}/copy` (own copy) |
 | `/public` | `public_service.py` | `recipe.py` (`PublicRecipeSummary/Out`) | `RECIPE_TABLE` | **no sign-in**: `GET /recipes` (all public recipes, cached a minute) and `GET /recipes/{id}`; never returns the owner |
 | `/users` | `user_service.py` | — | — | only `DELETE /me` (cascades app-data deletion). Identity/login/profile are **Clerk**, not here. |
 | `/tags` | `tag_service.py` | `recipe.py::RecipeTag` | `RECIPE_TAG_TABLE` | list/get/create |
@@ -56,6 +56,7 @@ Each service binds its own `boto3` table handle at **import time** (`table = dyn
 - `api.ts` — the single typed fetch layer (`api.recipes/mealPlan/shoppingList/users/feedback`); attaches the auth token to every request. Base URL from `VITE_API_BASE` (falls back to the deployed API Gateway).
 - `auth.tsx` — auth façade over Clerk with a mock (`VITE_AUTH_MODE=mock`): `AuthProvider`, `useAuth`, `useCurrentUser`, `SignInButton`, `UserButton`, `getAuthToken`.
 - Shared views in `web/src/components/`: `RecipeView` (recipe hero, scaled ingredients, method; signed-in and public pages), `CookView` (cook mode for both), `PublicHeader`, `usePublicRecipe`, `Landing*` (landing page parts).
+- `recipeSearch.ts` — `matchRecipe`: the recipes filter matches title, tags and ingredient names (client-side). `recipeImport.ts` — reads a ForkStack JSON export and creates the recipes (Account page, `RecipeImportSection`).
 - `paths.ts` — `appUrl(path)`: prefixes `BASE_URL` for Clerk URL props (not for router `to=`).
 - `photoUpload.ts` — `uploadRecipePhoto(file)`: downscales to 1200px JPEG, gets a presigned POST from `api.recipes.photoUpload`, uploads straight to S3, returns the `image_key`.
 - `preferences.ts` — per-device cooking preferences in localStorage (week start, default servings, shopping-list view). New recipes always start private.
