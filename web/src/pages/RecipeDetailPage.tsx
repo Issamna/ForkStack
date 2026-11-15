@@ -3,11 +3,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import LoadError from "../components/LoadError";
 import Modal from "../components/Modal";
 import PlanDialog from "../components/PlanDialog";
-import ServingsStepper from "../components/ServingsStepper";
+import RecipeView, {
+  publicRecipeUrl,
+  sourceHost,
+  useServings,
+} from "../components/RecipeView";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
-import { recipeImage } from "../lib/imageHelper";
 import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip } from "../lib/week";
@@ -22,23 +25,24 @@ export default function RecipeDetailPage() {
   const recipe = recipeLoad.data;
   const [showConfirm, setShowConfirm] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [savedChoice, setSavedChoice] = useState<{
+    id: string;
+    saved: boolean;
+  } | null>(null);
+  const [savingChange, setSavingChange] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [confirmCopy, setConfirmCopy] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState("");
+  const [linkCopied, setLinkCopied] = useState<"" | "yes" | "failed">("");
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfMessage, setPdfMessage] = useState("");
   const [pdfError, setPdfError] = useState(false);
 
-  const [servings, setServings] = useState<number | null>(null);
-  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [servings, setServings] = useServings(recipe);
   const [planEntries, setPlanEntries] = useState<MealEntry[]>([]);
   const [listItems, setListItems] = useState<ShoppingItem[]>([]);
   const [addingRest, setAddingRest] = useState(false);
-
-  // Start the stepper at the recipe's own servings as soon as it loads.
-  const [seeded, setSeeded] = useState(recipe);
-  if (recipe !== seeded) {
-    setSeeded(recipe);
-    if (recipe) setServings(recipe.servings ?? null);
-  }
 
   useEffect(() => {
     api.mealPlan
@@ -94,12 +98,18 @@ export default function RecipeDetailPage() {
   }
 
   const isOwner = recipe.owner_id === userId;
+  // Someone else's public recipe: the server leaves the owner out.
+  const isOthers = !recipe.owner_id;
+  const isSaved =
+    savedChoice?.id === recipe.recipe_id
+      ? savedChoice.saved
+      : (recipe.saved ?? false);
   const plannedEntry = planEntries.find((e) => e.recipe_id === recipe.recipe_id);
   const meta = [
     recipe.total_time ? `${recipe.total_time} min` : null,
     `${recipe.ingredients.length} ingredients`,
-    recipe.import_source_url
-      ? `imported from ${new URL(recipe.import_source_url).hostname}`
+    sourceHost(recipe.import_source_url)
+      ? `imported from ${sourceHost(recipe.import_source_url)}`
       : null,
   ]
     .filter(Boolean)
@@ -140,20 +150,43 @@ export default function RecipeDetailPage() {
     api.recipes.remove(recipe.recipe_id).then(() => navigate("/recipes"));
   }
 
-  function addToCookbook() {
-    if (!recipe || adding) return;
-    setAdding(true);
-    const {
-      recipe_id: _r,
-      owner_id: _o,
-      image_url: _u,
-      image_key: _k,
-      ...rest
-    } = recipe;
+  function changeSaved(save: boolean) {
+    if (!recipe || savingChange) return;
+    setSavingChange(true);
+    setSaveError("");
+    const request = save
+      ? api.recipes.save(recipe.recipe_id)
+      : api.recipes.unsave(recipe.recipe_id);
+    request
+      .then(() => setSavedChoice({ id: recipe.recipe_id, saved: save }))
+      .catch((e: Error) =>
+        setSaveError(
+          `Couldn't ${save ? "save" : "remove"} this recipe. ${e.message}`,
+        ),
+      )
+      .finally(() => setSavingChange(false));
+  }
+
+  /** Editing someone else's recipe: make the caller's own copy, then edit it. */
+  function makeCopy() {
+    if (!recipe || copying) return;
+    setCopying(true);
+    setCopyError("");
     api.recipes
-      .create({ ...rest, is_shareable: false })
-      .then((created) => navigate(`/recipes/${created.recipe_id}`))
-      .catch(() => setAdding(false));
+      .copy(recipe.recipe_id)
+      .then((created) => navigate(`/recipes/${created.recipe_id}/edit`))
+      .catch((e: Error) => {
+        setCopyError(`Couldn't make a copy. ${e.message}`);
+        setCopying(false);
+      });
+  }
+
+  function copyLink() {
+    if (!recipe) return;
+    navigator.clipboard
+      .writeText(publicRecipeUrl(recipe.recipe_id))
+      .then(() => setLinkCopied("yes"))
+      .catch(() => setLinkCopied("failed"));
   }
 
   /** Append the ingredients this recipe needs that aren't on the list yet. */
@@ -175,48 +208,26 @@ export default function RecipeDetailPage() {
       .finally(() => setAddingRest(false));
   }
 
-  function toggle(i: number) {
-    setTicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
-  }
-
   return (
     <div className="mx-auto max-w-6xl px-4 py-5 sm:px-[22px]">
       <Link to="/recipes" className="meta hover:text-terracotta">
         ‹ Back to recipes
       </Link>
 
-      {/* Hero */}
-      <section className="card-surface mt-3 flex flex-col gap-5 p-4 sm:flex-row sm:p-5">
-        <img
-          src={recipeImage(recipe)}
-          alt=""
-          className="h-[230px] w-full flex-shrink-0 rounded-card bg-cardalt object-cover sm:w-[230px]"
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="break-words font-serif text-[32px] font-semibold leading-[1.1] text-primary sm:text-[40px]">
-            {recipe.title}
-          </h1>
-          <p className="meta mt-2">{meta}</p>
-
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {plannedEntry && (
-              <span className="rounded-pill border border-plan-line bg-plan-bg px-2.5 py-1 text-[12px] font-semibold text-sage">
-                Planned {dayChip(plannedEntry.day) ?? "this week"}
-              </span>
-            )}
-            {recipe.recipe_tags?.map((t) => (
-              <span key={t} className="chip-tag">
-                {t}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2 sm:mt-auto sm:pt-5">
+      <RecipeView
+        recipe={recipe}
+        servings={servings}
+        onServingsChange={setServings}
+        meta={meta}
+        chips={
+          plannedEntry && (
+            <span className="rounded-pill border border-plan-line bg-plan-bg px-2.5 py-1 text-[12px] font-semibold text-sage">
+              Planned {dayChip(plannedEntry.day) ?? "this week"}
+            </span>
+          )
+        }
+        actions={
+          <>
             <button onClick={() => setPlanning(true)} className="pill-primary">
               Add to plan
             </button>
@@ -236,6 +247,17 @@ export default function RecipeDetailPage() {
                 Edit
               </Link>
             )}
+            {isOthers && (
+              <button
+                onClick={() => {
+                  setCopyError("");
+                  setConfirmCopy(true);
+                }}
+                className="pill-outline"
+              >
+                Edit
+              </button>
+            )}
             <button
               onClick={downloadPdf}
               disabled={downloadingPdf}
@@ -253,13 +275,13 @@ export default function RecipeDetailPage() {
                 Original ↗
               </a>
             )}
-            {!isOwner && (
+            {isOthers && (
               <button
-                onClick={addToCookbook}
-                disabled={adding}
-                className="pill-accent"
+                onClick={() => changeSaved(!isSaved)}
+                disabled={savingChange}
+                className={isSaved ? "pill-outline" : "pill-accent"}
               >
-                {adding ? "Adding…" : "+ Add to my cookbook"}
+                {isSaved ? "Remove from my recipes" : "Save"}
               </button>
             )}
             {isOwner && (
@@ -270,60 +292,51 @@ export default function RecipeDetailPage() {
                 Delete
               </button>
             )}
-          </div>
-          {pdfMessage && (
-            <p
-              className={`mt-2 text-[12px] ${
-                pdfError ? "text-danger" : "text-sage"
-              }`}
-            >
-              {pdfMessage}
-            </p>
-          )}
-        </div>
-      </section>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-[360px_1fr]">
-        {/* Ingredients */}
-        <section className="card-surface flex flex-col p-4 sm:p-[18px]">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-[20px] font-semibold text-primary">
-              Ingredients
-            </h2>
-            {recipe.servings && servings != null && (
-              <ServingsStepper servings={servings} onChange={setServings} />
+          </>
+        }
+        note={
+          <>
+            {pdfMessage && (
+              <p
+                className={`mt-2 text-[12px] ${
+                  pdfError ? "text-danger" : "text-sage"
+                }`}
+              >
+                {pdfMessage}
+              </p>
             )}
-          </div>
-
-          <ul className="mt-3 space-y-0.5">
-            {recipe.ingredients.map((ing, i) => (
-              <li key={i}>
-                <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-tile px-1 py-2 transition hover:bg-paper sm:min-h-0">
-                  <input
-                    type="checkbox"
-                    checked={ticked.has(i)}
-                    onChange={() => toggle(i)}
-                    className="mt-0.5 h-[17px] w-[17px] flex-shrink-0 cursor-pointer accent-accent"
-                  />
-                  <span
-                    className={`text-[14px] ${
-                      ticked.has(i)
-                        ? "text-muted-2 line-through"
-                        : "text-textgray"
-                    }`}
-                  >
-                    <span className="font-semibold text-primary">
-                      {scaleQuantity(ing.quantity, factor)}{" "}
-                      {ing.measurement_type}
-                    </span>{" "}
-                    {ing.name}
+            {saveError && (
+              <p role="alert" className="mt-2 text-[12px] text-danger">
+                {saveError}
+              </p>
+            )}
+            {isOwner && recipe.is_shareable && (
+              <div className="note-plan mt-3 flex flex-wrap items-center gap-2">
+                <span className="font-semibold">Public link</span>
+                <input
+                  readOnly
+                  value={publicRecipeUrl(recipe.recipe_id)}
+                  aria-label="Public link"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="min-w-0 flex-1 rounded border border-field bg-card px-2 py-1 text-[12px] text-primary"
+                />
+                <button
+                  onClick={copyLink}
+                  className="pill-outline px-3 py-1.5 text-[12px]"
+                >
+                  {linkCopied === "yes" ? "Copied" : "Copy"}
+                </button>
+                {linkCopied === "failed" && (
+                  <span role="alert" className="w-full text-danger">
+                    Couldn’t copy. Select the link and copy it by hand.
                   </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-
-          {onList.size > 0 && (
+                )}
+              </div>
+            )}
+          </>
+        }
+        ingredientsFooter={
+          onList.size > 0 && (
             <div className="note-plan mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
               <span>
                 {recipe.ingredients.length - missing.length} of{" "}
@@ -339,28 +352,9 @@ export default function RecipeDetailPage() {
                 </button>
               )}
             </div>
-          )}
-        </section>
-
-        {/* Method */}
-        <section className="card-surface p-4 sm:p-[18px]">
-          <h2 className="font-serif text-[20px] font-semibold text-primary">
-            Method
-          </h2>
-          <ol className="mt-3 space-y-3.5">
-            {recipe.instructions.map((step) => (
-              <li key={step.step_number} className="flex gap-3.5">
-                <span className="step-bubble h-[26px] w-[26px] text-[13px]">
-                  {step.step_number}
-                </span>
-                <span className="text-[15px] leading-[1.65] text-textgray">
-                  {step.text}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </div>
+          )
+        }
+      />
 
       {planning && (
         <PlanDialog
@@ -370,6 +364,45 @@ export default function RecipeDetailPage() {
           onClose={() => setPlanning(false)}
           onAdded={setPlanEntries}
         />
+      )}
+
+      {confirmCopy && (
+        <Modal
+          labelledBy="copy-dialog-title"
+          onClose={() => setConfirmCopy(false)}
+          panelClassName="card-surface w-full max-w-sm p-6 text-center"
+        >
+          <h2
+            id="copy-dialog-title"
+            className="font-serif text-[20px] font-semibold text-primary"
+          >
+            Edit your own copy?
+          </h2>
+          <p className="meta mt-2">
+            Editing makes your own copy. Changes the owner makes later won’t
+            reach it.
+          </p>
+          {copyError && (
+            <p role="alert" className="mt-3 text-[12px] text-danger">
+              {copyError}
+            </p>
+          )}
+          <div className="mt-5 flex justify-center gap-2">
+            <button
+              onClick={() => setConfirmCopy(false)}
+              className="pill-outline"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={makeCopy}
+              disabled={copying}
+              className="pill-primary"
+            >
+              {copying ? "Copying…" : "Make a copy and edit"}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {showConfirm && (

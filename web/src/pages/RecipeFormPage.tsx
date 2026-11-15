@@ -12,7 +12,7 @@ import { sharedUrl } from "../lib/browserImport";
 import { useLoad } from "../lib/useLoad";
 import { imageForTags } from "../lib/imageHelper";
 import { ACCEPTED_TYPES, uploadRecipePhoto } from "../lib/photoUpload";
-import { getDefaultPublic, getDefaultServings } from "../lib/preferences";
+import { getDefaultServings } from "../lib/preferences";
 import { suggestIngredientsForStep } from "../lib/steps";
 import { formatTimerInput, parseDuration, parseTimerInput } from "../lib/duration";
 import type {
@@ -106,10 +106,8 @@ export default function RecipeFormPage() {
   const [instructions, setInstructions] = useState<InstructionStep[]>([
     { step_number: 1, text: "" },
   ]);
-  // New recipes start from the account defaults; editing loads the recipe.
-  const [isShareable, setIsShareable] = useState(() =>
-    id ? false : getDefaultPublic(),
-  );
+  // New recipes start private; editing loads the recipe.
+  const [isShareable, setIsShareable] = useState(false);
   const [servings, setServings] = useState<number | "">(() =>
     id ? "" : getDefaultServings(),
   );
@@ -608,9 +606,11 @@ export default function RecipeFormPage() {
                 <span className="text-[13px] font-semibold text-primary">
                   {isShareable ? "Public" : "Private"}
                 </span>
-                {isShareable && (
-                  <span className="meta">shows in others’ Discover</span>
-                )}
+                <span className="meta">
+                  {isShareable
+                    ? "anyone can see it, without an account"
+                    : "only you"}
+                </span>
               </div>
             </div>
 

@@ -3,6 +3,8 @@ import type {
   MealPlan,
   ParsedRecipe,
   PhotoUpload,
+  PublicRecipe,
+  PublicRecipeSummary,
   Recipe,
   ShoppingItem,
   ShoppingList,
@@ -65,6 +67,14 @@ export const api = {
       req<Recipe>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(r) }),
     remove: (id: string) =>
       req<void>(`/recipes/${id}`, { method: "DELETE" }),
+    // Another user's public recipe: keep it in the caller's list, take it off
+    // again, or turn it into the caller's own copy.
+    save: (id: string) =>
+      req<Recipe>(`/recipes/${id}/save`, { method: "POST", body: "{}" }),
+    unsave: (id: string) =>
+      req<void>(`/recipes/${id}/save`, { method: "DELETE" }),
+    copy: (id: string) =>
+      req<Recipe>(`/recipes/${id}/copy`, { method: "POST", body: "{}" }),
     parseUrl: (url: string) =>
       req<ParsedRecipe>("/recipes/parse-url", {
         method: "POST",
@@ -88,6 +98,11 @@ export const api = {
         body: JSON.stringify({ content_type: contentType }),
       }),
     tags: () => req<Tag[]>("/tags"),
+  },
+  // No sign-in needed; the request layer sends no token when signed out.
+  publicRecipes: {
+    list: () => req<PublicRecipeSummary[]>("/public/recipes"),
+    get: (id: string) => req<PublicRecipe>(`/public/recipes/${id}`),
   },
   mealPlan: {
     get: (week: string) => req<MealPlan>(`/meal-plan?week=${week}`),

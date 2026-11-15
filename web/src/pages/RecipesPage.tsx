@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import LoadError from "../components/LoadError";
 import PlanDialog from "../components/PlanDialog";
+import { sourceHost } from "../components/RecipeView";
 import ServingsStepper from "../components/ServingsStepper";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -11,7 +12,7 @@ import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip, mealLabel } from "../lib/week";
 
-type Scope = "mine" | "shared" | "discover";
+type Scope = "mine" | "public" | "saved";
 const base = import.meta.env.BASE_URL;
 
 /** "35 min · serves 4 · Pasta" — every part is optional. */
@@ -64,9 +65,8 @@ export default function RecipesPage() {
   const counts = useMemo(
     () => ({
       mine: all.filter((r) => r.owner_id === userId).length,
-      shared: all.filter((r) => r.owner_id === userId && r.is_shareable).length,
-      discover: all.filter((r) => r.is_shareable && r.owner_id !== userId)
-        .length,
+      public: all.filter((r) => r.owner_id === userId && r.is_shareable).length,
+      saved: all.filter((r) => r.saved).length,
     }),
     [all, userId],
   );
@@ -75,9 +75,9 @@ export default function RecipesPage() {
     const scoped = all.filter((r) =>
       scope === "mine"
         ? r.owner_id === userId
-        : scope === "shared"
+        : scope === "public"
           ? r.owner_id === userId && r.is_shareable
-          : r.is_shareable && r.owner_id !== userId,
+          : !!r.saved,
     );
     const q = filter.trim().toLowerCase();
     const matched = q
@@ -306,10 +306,13 @@ export default function RecipesPage() {
                 [
                   ["mine", recipesLoad.data ? `Mine ${counts.mine}` : "Mine"],
                   [
-                    "shared",
-                    recipesLoad.data ? `Shared ${counts.shared}` : "Shared",
+                    "public",
+                    recipesLoad.data ? `Public ${counts.public}` : "Public",
                   ],
-                  ["discover", "Discover"],
+                  [
+                    "saved",
+                    recipesLoad.data ? `Saved ${counts.saved}` : "Saved",
+                  ],
                 ] as [Scope, string][]
               ).map(([key, label]) => (
                 <button
@@ -320,7 +323,12 @@ export default function RecipesPage() {
                   {label}
                 </button>
               ))}
-              <span className="meta ml-auto">A–Z</span>
+              <Link
+                to="/discover"
+                className="meta ml-auto underline hover:text-terracotta"
+              >
+                Browse public recipes
+              </Link>
             </div>
           </div>
 
@@ -358,9 +366,17 @@ export default function RecipesPage() {
                 />
                 {filter ? (
                   <p className="meta">Nothing matches “{filter}”.</p>
-                ) : scope === "discover" ? (
+                ) : scope === "saved" ? (
                   <p className="meta">
-                    Check back later for recipes shared by the community.
+                    You haven’t saved any recipes yet.{" "}
+                    <Link to="/discover" className="underline">
+                      Browse public recipes
+                    </Link>
+                  </p>
+                ) : scope === "public" ? (
+                  <p className="meta">
+                    None of your recipes are public. Turn on Public when you
+                    edit a recipe.
                   </p>
                 ) : (
                   <>
@@ -435,6 +451,7 @@ export default function RecipesPage() {
                             {metaLine(r)}
                           </span>
                         </span>
+                        {r.saved && <span className="meta">Saved</span>}
                         {chip && <span className="chip-planned">{chip}</span>}
                         {isSelected && (
                           <span className="kbd-hint hidden lg:inline">↵</span>
@@ -579,9 +596,9 @@ function PreviewPane({
                 {t}
               </span>
             ))}
-            {recipe.import_source_url && (
+            {sourceHost(recipe.import_source_url) && (
               <span className="meta">
-                imported from {new URL(recipe.import_source_url).hostname}
+                imported from {sourceHost(recipe.import_source_url)}
               </span>
             )}
           </div>
@@ -596,14 +613,16 @@ function PreviewPane({
           <Link to={`/recipes/${recipe.recipe_id}`} className="pill-outline">
             Open full recipe
           </Link>
-          <Link
-            to={`/recipes/${recipe.recipe_id}/edit`}
-            aria-label="Edit recipe"
-            title="Edit recipe"
-            className="icon-pill"
-          >
-            ✎
-          </Link>
+          {recipe.owner_id && (
+            <Link
+              to={`/recipes/${recipe.recipe_id}/edit`}
+              aria-label="Edit recipe"
+              title="Edit recipe"
+              className="icon-pill"
+            >
+              ✎
+            </Link>
+          )}
         </div>
       </div>
 
