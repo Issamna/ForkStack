@@ -313,6 +313,8 @@ Needs D6. The owner must register the domain and create the Clerk production ins
 
 ## Phase 12: Plan and list stored per week
 
+**Done locally 2026-11-15; deploy steps:** deploying creates `MealPlanWeekTable` and `ShoppingListWeekTable` and points the Lambda at them, so plans and lists look empty until the migration runs. Run `src/scripts/migrate_per_week.py` (dry run, then `--apply`) right after the deploy, check a few weeks, then remove the old table definitions from `app_stack.py` (the tables stay in AWS; delete by hand). The frontend does not send `version` yet, so saves stay unconditional until it does.
+
 - Today each user has one item holding every week, rewritten whole on every save with no condition (`src/services/meal_plan_service.py:31-34`, `shopping_list_service.py:27-31`). Two tabs overwrite each other, old weeks are never removed, and DynamoDB's 400 KB item limit is a ceiling.
 - Re-key both tables to user plus week, one item per week. Use conditional writes with a version number. Expire old weeks with a TTL.
 - Changing a table's key means a new table and a migration. Both tables are `RETAIN`. Write the migration as a script, run it against a copy first, and keep the old tables until the owner confirms.

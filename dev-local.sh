@@ -38,8 +38,8 @@ export AWS_DEFAULT_REGION=us-east-1
 
 export RECIPE_TABLE=RecipeTable
 export RECIPE_TAG_TABLE=RecipeTagTable
-export MEAL_PLAN_TABLE=MealPlanTable
-export SHOPPING_LIST_TABLE=ShoppingListTable
+export MEAL_PLAN_TABLE=MealPlanWeekTable
+export SHOPPING_LIST_TABLE=ShoppingListWeekTable
 export RECIPE_PHOTO_BUCKET="${RECIPE_PHOTO_BUCKET:-forkstack-photos-local}"
 export ALLOWED_ORIGINS="$WEB_ORIGIN"
 # Unused under mock auth, but set so the app boots identically to production.

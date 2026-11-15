@@ -5,14 +5,14 @@ from boto3.dynamodb.conditions import Key
 from fastapi import APIRouter, Depends
 
 from dependencies import get_current_user
-from utils import photos
+from utils import photos, weeks
 from utils.db import RECIPE_OWNER_INDEX, query_all
 
 dynamodb = boto3.resource("dynamodb")
 recipe_table = dynamodb.Table(os.environ.get("RECIPE_TABLE", "RecipeTable"))
-meal_plan_table = dynamodb.Table(os.environ.get("MEAL_PLAN_TABLE", "MealPlanTable"))
+meal_plan_table = dynamodb.Table(os.environ.get("MEAL_PLAN_TABLE", "MealPlanWeekTable"))
 shopping_list_table = dynamodb.Table(
-    os.environ.get("SHOPPING_LIST_TABLE", "ShoppingListTable")
+    os.environ.get("SHOPPING_LIST_TABLE", "ShoppingListWeekTable")
 )
 
 router = APIRouter()
@@ -36,6 +36,6 @@ def delete_my_data(current_user_id: str = Depends(get_current_user)):
         photos.delete(recipe.get("image_key"))
         recipe_table.delete_item(Key={"recipe_id": recipe["recipe_id"]})
 
-    meal_plan_table.delete_item(Key={"user_id": current_user_id})
-    shopping_list_table.delete_item(Key={"user_id": current_user_id})
+    weeks.delete_all(meal_plan_table, current_user_id)
+    weeks.delete_all(shopping_list_table, current_user_id)
     return {"message": "Account data deleted", "recipes_deleted": len(owned)}

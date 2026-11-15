@@ -30,27 +30,20 @@ class TestMealPlan:
         mock_table.get_item.return_value = {}
         r = client.get(f"/meal-plan?week={WEEK}", headers=AUTH)
         assert r.status_code == 200
-        assert r.json() == {"week": WEEK, "entries": []}
+        assert r.json() == {"week": WEEK, "entries": [], "version": 0}
 
     def test_get_existing_week(self, mock_table):
         mock_table.get_item.return_value = {
-            "Item": {"user_id": USER, "weeks": {WEEK: [ENTRY]}}
+            "Item": {"user_id": USER, "week": WEEK, "entries": [ENTRY], "version": 3}
         }
         r = client.get(f"/meal-plan?week={WEEK}", headers=AUTH)
         assert r.status_code == 200
         assert r.json()["entries"][0]["title"] == "Tacos"
-
-    def test_get_other_week_empty(self, mock_table):
-        mock_table.get_item.return_value = {
-            "Item": {"user_id": USER, "weeks": {WEEK: [ENTRY]}}
-        }
-        r = client.get("/meal-plan?week=2026-07-06", headers=AUTH)
-        assert r.status_code == 200
-        assert r.json()["entries"] == []
+        assert r.json()["version"] == 3
+        mock_table.get_item.assert_called_once_with(Key={"user_id": USER, "week": WEEK})
 
     def test_save(self, mock_table):
-        mock_table.get_item.return_value = {}
-        mock_table.put_item.return_value = {}
+        mock_table.update_item.return_value = {"Attributes": {"version": 1}}
         quick = {"id": "e2", "title": "Pizza out", "eat_out": True}
         r = client.put(
             f"/meal-plan?week={WEEK}", json={"entries": [ENTRY, quick]}, headers=AUTH
@@ -58,7 +51,11 @@ class TestMealPlan:
         assert r.status_code == 200
         assert len(r.json()["entries"]) == 2
         assert r.json()["entries"][1]["eat_out"] is True
-        mock_table.put_item.assert_called_once()
+        assert r.json()["version"] == 1
+        _, kwargs = mock_table.update_item.call_args
+        assert kwargs["Key"] == {"user_id": USER, "week": WEEK}
+        # No version sent: the save is unconditional.
+        assert "ConditionExpression" not in kwargs
 
     def test_bad_week_rejected(self, mock_table):
         assert client.get("/meal-plan?week=nonsense", headers=AUTH).status_code == 422

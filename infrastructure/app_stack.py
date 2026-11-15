@@ -71,7 +71,12 @@ class AppStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
-        meal_plan_table = dynamodb.Table(
+        # MealPlanTable and ShoppingListTable are the old layout: one item per
+        # user holding every week. They are kept (no Lambda access) until the
+        # owner has run scripts/migrate_per_week.py and checked the result;
+        # then delete these two definitions (RETAIN leaves the tables in AWS
+        # to remove by hand).
+        old_meal_plan_table = dynamodb.Table(
             self,
             "MealPlanTable",
             partition_key=dynamodb.Attribute(
@@ -81,7 +86,7 @@ class AppStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
-        shopping_list_table = dynamodb.Table(
+        old_shopping_list_table = dynamodb.Table(
             self,
             "ShoppingListTable",
             partition_key=dynamodb.Attribute(
@@ -91,6 +96,27 @@ class AppStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
+
+        # One item per user per week (src/utils/weeks.py), so a save writes
+        # one week instead of rewriting every week, and old weeks expire.
+        def week_table(id_: str) -> dynamodb.Table:
+            return dynamodb.Table(
+                self,
+                id_,
+                partition_key=dynamodb.Attribute(
+                    name="user_id", type=dynamodb.AttributeType.STRING
+                ),
+                sort_key=dynamodb.Attribute(
+                    name="week", type=dynamodb.AttributeType.STRING
+                ),
+                time_to_live_attribute="expires_at",
+                point_in_time_recovery=True,
+                billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+                removal_policy=RemovalPolicy.RETAIN,
+            )
+
+        meal_plan_table = week_table("MealPlanWeekTable")
+        shopping_list_table = week_table("ShoppingListWeekTable")
 
         # Clerk owns auth. The backend only needs the issuer URL to fetch Clerk's
         # public keys (JWKS) for token verification -- no secret. The publishable

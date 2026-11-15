@@ -133,8 +133,8 @@ OTHERS_SHARED = {
 class TestGenerate:
     def _wire(self, mock_table, mock_mp, mock_recipe, entries):
         mock_table.get_item.return_value = {}
-        mock_table.put_item.return_value = {}
-        mock_mp.get_item.return_value = {"Item": {"weeks": {WEEK: entries}}}
+        mock_table.update_item.return_value = {"Attributes": {"version": 1}}
+        mock_mp.get_item.return_value = {"Item": {"entries": entries, "version": 1}}
         recipes = {"r1": PASTA, "r2": SALSA, "r3": OTHERS_PRIVATE, "r4": OTHERS_SHARED}
         mock_recipe.get_item.side_effect = lambda Key: {
             "Item": recipes.get(Key["recipe_id"])
@@ -178,9 +178,7 @@ class TestGenerate:
              "sources": ["Salsa"], "checked": True, "custom": False,
              "removed": True},
         ]
-        mock_table.get_item.return_value = {
-            "Item": {"weeks": {WEEK: {"items": prev}}}
-        }
+        mock_table.get_item.return_value = {"Item": {"items": prev, "version": 2}}
         r = client.post(f"/shopping-list/generate?week={WEEK}", headers=AUTH)
         assert r.status_code == 200
         items = {i["name"]: i for i in r.json()["items"]}

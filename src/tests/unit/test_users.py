@@ -38,8 +38,10 @@ class TestDeleteMyData:
         assert r.status_code == 200
         assert r.json()["recipes_deleted"] == 2
         assert mock_recipe.delete_item.call_count == 2
-        mock_meal.delete_item.assert_called_once_with(Key={"user_id": USER})
-        mock_shop.delete_item.assert_called_once_with(Key={"user_id": USER})
+        # Every stored week is removed, found by querying the user's key.
+        for table in (mock_meal, mock_shop):
+            _, kwargs = table.query.call_args
+            assert "KeyConditionExpression" in kwargs
 
     def test_delete_removes_recipe_photos(self, mock_recipe, mock_meal, mock_shop):
         mock_recipe.query.return_value = {

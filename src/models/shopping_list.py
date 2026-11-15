@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -16,8 +16,11 @@ class ShoppingItem(BaseModel):
 
 class ShoppingListIn(BaseModel):
     items: List[ShoppingItem] = []
+    # See MealPlanIn.version.
+    version: Optional[int] = None
 
 
 class ShoppingListOut(BaseModel):
     week: str
     items: List[ShoppingItem] = []
+    version: int = 0

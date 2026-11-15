@@ -39,13 +39,29 @@ RECIPE_OWNER_INDEX = "OwnerIndex"
 SHARE_TOKEN_INDEX = "ShareTokenIndex"
 
 
-def table_definition(name: str, key: str) -> dict:
+# Key schema of every table, as AppStack deploys it: (partition, sort).
+TABLE_KEYS = {
+    "RecipeTable": ("recipe_id", None),
+    "RecipeTagTable": ("id", None),
+    # One item per user per week (Monday's ISO date).
+    "MealPlanWeekTable": ("user_id", "week"),
+    "ShoppingListWeekTable": ("user_id", "week"),
+}
+
+
+def table_definition(name: str) -> dict:
     """create_table kwargs for local and test tables (moto), matching the
     key schema and indexes AppStack deploys."""
+    pk, sk = TABLE_KEYS[name]
+    keys = [{"AttributeName": pk, "KeyType": "HASH"}]
+    attrs = [{"AttributeName": pk, "AttributeType": "S"}]
+    if sk:
+        keys.append({"AttributeName": sk, "KeyType": "RANGE"})
+        attrs.append({"AttributeName": sk, "AttributeType": "S"})
     definition = {
         "TableName": name,
-        "KeySchema": [{"AttributeName": key, "KeyType": "HASH"}],
-        "AttributeDefinitions": [{"AttributeName": key, "AttributeType": "S"}],
+        "KeySchema": keys,
+        "AttributeDefinitions": attrs,
         "BillingMode": "PAY_PER_REQUEST",
     }
     if name == "RecipeTable":

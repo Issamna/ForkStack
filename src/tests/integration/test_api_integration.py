@@ -17,14 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
-from utils.db import table_definition
+from utils.db import TABLE_KEYS, table_definition
 
-TABLES = {
-    "RecipeTable": "recipe_id",
-    "RecipeTagTable": "id",
-    "MealPlanTable": "user_id",
-    "ShoppingListTable": "user_id",
-}
+TABLES = list(TABLE_KEYS)
 BUCKET = "forkstack-test-photos"
 USER = "user_integration"
 OTHER_USER = "user_someone_else"
@@ -41,15 +36,15 @@ def client():
                 "AWS_DEFAULT_REGION": "us-east-1",
                 "RECIPE_TABLE": "RecipeTable",
                 "RECIPE_TAG_TABLE": "RecipeTagTable",
-                "MEAL_PLAN_TABLE": "MealPlanTable",
-                "SHOPPING_LIST_TABLE": "ShoppingListTable",
+                "MEAL_PLAN_TABLE": "MealPlanWeekTable",
+                "SHOPPING_LIST_TABLE": "ShoppingListWeekTable",
                 "RECIPE_PHOTO_BUCKET": BUCKET,
             }
         )
 
         ddb = boto3.client("dynamodb", region_name="us-east-1")
-        for name, key in TABLES.items():
-            ddb.create_table(**table_definition(name, key))
+        for name in TABLES:
+            ddb.create_table(**table_definition(name))
         boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)
 
         # Services bind their table handle at import time, so they must be
@@ -62,6 +57,7 @@ def client():
             shared_service,
             shopping_list_service,
             tag_service,
+            user_service,
         )
         from utils import photos
 
@@ -72,6 +68,7 @@ def client():
             tag_service,
             meal_plan_service,
             shopping_list_service,
+            user_service,
             api,
         ):
             importlib.reload(module)
@@ -419,3 +416,88 @@ class TestShareLinkMigration:
         assert client.get(f"/shared/{a['share_token']}").json()["title"] == "A"
         # Running it again changes nothing.
         assert migration.migrate(table, apply=True) == {"linked": 0, "flag_removed": 0}
+
+
+class TestPerWeekStorage:
+    WEEK = "2026-08-03"
+
+    def test_each_save_bumps_the_version(self, client):
+        r1 = client.put(f"/meal-plan?week={self.WEEK}", json={"entries": []}).json()
+        r2 = client.put(f"/meal-plan?week={self.WEEK}", json={"entries": [], "version": 1}).json()
+        assert (r1["version"], r2["version"]) == (1, 2)
+        assert client.get(f"/meal-plan?week={self.WEEK}").json()["version"] == 2
+
+    def test_a_stale_save_is_refused(self, client):
+        entry = {"id": "e1", "title": "Tacos"}
+        client.put(f"/meal-plan?week={self.WEEK}", json={"entries": [entry]})
+        # Another tab saved version 1 -> 2 in between.
+        client.put(f"/meal-plan?week={self.WEEK}", json={"entries": [], "version": 1})
+        r = client.put(f"/meal-plan?week={self.WEEK}", json={"entries": [entry], "version": 1})
+        assert r.status_code == 409
+        assert client.get(f"/meal-plan?week={self.WEEK}").json()["entries"] == []
+
+    def test_first_save_with_version_zero(self, client):
+        r = client.put(f"/shopping-list?week={self.WEEK}", json={"items": [], "version": 0})
+        assert r.status_code == 200
+        again = client.put(f"/shopping-list?week={self.WEEK}", json={"items": [], "version": 0})
+        assert again.status_code == 409
+
+    def test_weeks_are_separate_items_with_an_expiry(self, client):
+        client.put(f"/meal-plan?week={self.WEEK}", json={"entries": [{"id": "a", "title": "A"}]})
+        client.put("/meal-plan?week=2026-08-10", json={"entries": [{"id": "b", "title": "B"}]})
+        table = boto3.resource("dynamodb", region_name="us-east-1").Table("MealPlanWeekTable")
+        item = table.get_item(Key={"user_id": USER, "week": self.WEEK})["Item"]
+        assert [e["title"] for e in item["entries"]] == ["A"]
+        # A year after the week starts.
+        from datetime import datetime, timezone
+
+        expected = datetime(2027, 8, 3, tzinfo=timezone.utc).timestamp()
+        assert int(item["expires_at"]) == int(expected)
+
+    def test_regenerating_the_list_bumps_its_version(self, client):
+        first = client.post(f"/shopping-list/generate?week={self.WEEK}").json()
+        second = client.post(f"/shopping-list/generate?week={self.WEEK}").json()
+        assert second["version"] == first["version"] + 1
+
+    def test_account_deletion_removes_every_week(self, client):
+        for week in (self.WEEK, "2026-08-10", "2026-08-17"):
+            client.put(f"/meal-plan?week={week}", json={"entries": []})
+            client.put(f"/shopping-list?week={week}", json={"items": []})
+        assert client.delete("/users/me").status_code == 200
+        ddb = boto3.resource("dynamodb", region_name="us-east-1")
+        for name in ("MealPlanWeekTable", "ShoppingListWeekTable"):
+            assert ddb.Table(name).scan()["Items"] == []
+
+
+class TestPerWeekMigration:
+    def test_copies_old_weeks_once(self, client):
+        import importlib.util
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[2] / "scripts" / "migrate_per_week.py"
+        spec = importlib.util.spec_from_file_location("migrate_per_week", path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+
+        ddb = boto3.resource("dynamodb", region_name="us-east-1")
+        for name in ("OldPlan", "OldList"):
+            ddb.create_table(
+                TableName=name,
+                KeySchema=[{"AttributeName": "user_id", "KeyType": "HASH"}],
+                AttributeDefinitions=[{"AttributeName": "user_id", "AttributeType": "S"}],
+                BillingMode="PAY_PER_REQUEST",
+            )
+        entry = {"id": "e1", "title": "Tacos"}
+        ddb.Table("OldPlan").put_item(Item={"user_id": USER, "weeks": {"2026-08-03": [entry], "2026-08-10": []}})
+        ddb.Table("OldList").put_item(Item={"user_id": USER, "weeks": {"2026-08-03": {"items": [{"name": "salt"}]}}})
+
+        new_plan, new_list = ddb.Table("MealPlanWeekTable"), ddb.Table("ShoppingListWeekTable")
+        assert migration.migrate(ddb.Table("OldPlan"), new_plan, "entries", apply=False) == {"copied": 2, "already_there": 0}
+        assert new_plan.scan()["Items"] == []
+
+        assert migration.migrate(ddb.Table("OldPlan"), new_plan, "entries", apply=True)["copied"] == 2
+        assert migration.migrate(ddb.Table("OldList"), new_list, "items", apply=True)["copied"] == 1
+        assert client.get("/meal-plan?week=2026-08-03").json()["entries"][0]["title"] == "Tacos"
+        assert client.get("/shopping-list?week=2026-08-03").json()["items"][0]["name"] == "salt"
+        # Re-running copies nothing and leaves newer data alone.
+        assert migration.migrate(ddb.Table("OldPlan"), new_plan, "entries", apply=True) == {"copied": 0, "already_there": 2}

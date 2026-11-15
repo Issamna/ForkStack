@@ -28,14 +28,9 @@ import boto3
 # Run as `python src/scripts/seed_local.py`; make the backend importable so the
 # local tables use the same definitions as the tests and AppStack.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from utils.db import table_definition
+from utils.db import TABLE_KEYS, table_definition
 
-TABLES = {
-    "RecipeTable": "recipe_id",
-    "RecipeTagTable": "id",
-    "MealPlanTable": "user_id",
-    "ShoppingListTable": "user_id",
-}
+TABLES = list(TABLE_KEYS)
 
 TAGS = [
     "breakfast", "lunch", "dinner", "main course", "side", "salad",
@@ -277,7 +272,7 @@ def build_plan(owner_id: str, week_start: date, recipe_ids: dict) -> dict:
     out["recipe_id"] = None
     entries.append(out)
 
-    return {"user_id": owner_id, "weeks": {week_start.isoformat(): entries}}
+    return {"user_id": owner_id, "week": week_start.isoformat(), "entries": entries, "version": 1}
 
 
 def main() -> int:
@@ -337,10 +332,10 @@ def main() -> int:
                 print(f"dropped {name}")
 
     existing = set(client.list_tables().get("TableNames", []))
-    for name, key in TABLES.items():
+    for name in TABLES:
         if name in existing:
             continue
-        client.create_table(**table_definition(name, key))
+        client.create_table(**table_definition(name))
         client.get_waiter("table_exists").wait(TableName=name)
         print(f"created {name}")
 
@@ -386,7 +381,7 @@ def main() -> int:
         today = date.today()
         week_start = today - timedelta(days=today.weekday())  # Monday
 
-    ddb.Table("MealPlanTable").put_item(
+    ddb.Table("MealPlanWeekTable").put_item(
         Item=build_plan(args.owner, week_start, recipe_ids)
     )
     print(f"seeded a meal plan for the week of {week_start.isoformat()}")
