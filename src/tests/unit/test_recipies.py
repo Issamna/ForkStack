@@ -35,14 +35,20 @@ class TestRecipeAPI:
         assert client.post("/recipes", json=sample_recipe).status_code == 401
 
     def test_list_recipes(self, mock_table):
-        mock_table.scan.return_value = {
+        # Own recipes come from the owner index; others' shareable ones from
+        # a filtered scan (until share links replace Discover).
+        mock_table.query.return_value = {
             "Items": [dict(recipe_id="abc", **sample_recipe)]
+        }
+        mock_table.scan.return_value = {
+            "Items": [dict(recipe_id="shared1", **{**sample_recipe, "title": "Shared Soup"})]
         }
 
         response = client.get("/recipes", headers=AUTH)
         assert response.status_code == 200
-        assert isinstance(response.json(), list)
-        assert response.json()[0]["title"] == "Grilled Cheese"
+        assert [r["title"] for r in response.json()] == ["Grilled Cheese", "Shared Soup"]
+        _, kwargs = mock_table.query.call_args
+        assert kwargs["IndexName"] == "OwnerIndex"
 
     def test_get_recipe_by_id(self, mock_table):
         recipe_id = "abc123"

@@ -5,7 +5,7 @@ import os
 import re
 import uuid
 
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List
 from urllib.parse import urlparse
@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from dependencies import get_current_user
 from models.recipe import PhotoUploadIn, PhotoUploadOut, RecipeIn, RecipeOut, URLIn
 from utils import photos
-from utils.db import scan_all
+from utils.db import RECIPE_OWNER_INDEX, query_all, scan_all
 from utils.parser import ImportFailed, recipe_scraper
 from utils.pdf import build_recipe_pdf
 
@@ -71,26 +71,37 @@ def photo_upload(
     return photos.presigned_upload(current_user_id, payload.content_type)
 
 
+def owned_by(user_id: str, **kwargs) -> list:
+    """Every recipe this user owns, read from the owner index (no scan)."""
+    return query_all(
+        table,
+        IndexName=RECIPE_OWNER_INDEX,
+        KeyConditionExpression=Key("owner_id").eq(user_id),
+        **kwargs,
+    )
+
+
+def _visible_to(user_id: str) -> list:
+    # Other users' shareable recipes still need a scan; that path goes away
+    # when share links replace Discover (phase 8 of the plan).
+    shared = scan_all(
+        table,
+        FilterExpression=Attr("is_shareable").eq(True) & Attr("owner_id").ne(user_id),
+    )
+    return owned_by(user_id) + shared
+
+
 @router.get("", response_model=List[RecipeOut])
 def list_all(current_user_id: str = Depends(get_current_user)):
-    all_items = scan_all(table)
-    return [
-        _with_photo(item)
-        for item in all_items
-        if item.get("is_shareable") is True or item.get("owner_id") == current_user_id
-    ]
+    return [_with_photo(item) for item in _visible_to(current_user_id)]
 
 
 @router.get("/search", response_model=List[RecipeOut])
 def search(title: str, current_user_id: str = Depends(get_current_user)):
-    all_items = scan_all(table)
     return [
         _with_photo(item)
-        for item in all_items
+        for item in _visible_to(current_user_id)
         if title.lower() in item["title"].lower()
-        and (
-            item.get("is_shareable") is True or item.get("owner_id") == current_user_id
-        )
     ]
 
 

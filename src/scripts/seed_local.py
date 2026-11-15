@@ -25,6 +25,11 @@ from urllib.parse import urlparse
 
 import boto3
 
+# Run as `python src/scripts/seed_local.py`; make the backend importable so the
+# local tables use the same definitions as the tests and AppStack.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from utils.db import table_definition
+
 TABLES = {
     "RecipeTable": "recipe_id",
     "RecipeTagTable": "id",
@@ -336,12 +341,7 @@ def main() -> int:
     for name, key in TABLES.items():
         if name in existing:
             continue
-        client.create_table(
-            TableName=name,
-            KeySchema=[{"AttributeName": key, "KeyType": "HASH"}],
-            AttributeDefinitions=[{"AttributeName": key, "AttributeType": "S"}],
-            BillingMode="PAY_PER_REQUEST",
-        )
+        client.create_table(**table_definition(name, key))
         client.get_waiter("table_exists").wait(TableName=name)
         print(f"created {name}")
 

@@ -118,6 +118,6 @@ failing pipeline as a stop, not a retry.
 ## Gotchas
 
 - Because service modules bind their table handle at import time, tests patch the module-level `table` object, not `boto3`.
-- List/search/login/dedupe use `table.scan()` + in-memory filtering rather than queries/indexes. All scans go through `utils/db.scan_all` (follows `LastEvaluatedKey`); a raw `table.scan().get("Items")` would silently truncate past 1 MB, so use the helper. GSIs on `username`/`email`/`owner_id` are still a worthwhile follow-up for performance.
+- A user's recipes are read with a query on RecipeTable's `OwnerIndex` GSI (`recipe_service.owned_by`, `utils/db.query_all`). Other scans go through `utils/db.scan_all` (follows `LastEvaluatedKey`); a raw `table.scan().get("Items")` would silently truncate past 1 MB, so use the helper. Local and test tables are created from `utils/db.table_definition`, which must match `app_stack.py`.
 - All frontend API calls go through `web/src/lib/api.ts`, which attaches the Clerk session token (`window.Clerk.session.getToken()`) to every request. Response shapes are the interfaces in `web/src/lib/types.ts`.
 - `src/scripts/` (USDA ingredient importers) are one-off backfill tooling, not part of the request path. They read `USDA_API_KEY`/`FORKSTACK_API_URL` from the env.

@@ -19,3 +19,42 @@ def scan_all(table, **kwargs) -> list:
         response = table.scan(ExclusiveStartKey=response["LastEvaluatedKey"], **kwargs)
         items.extend(response.get("Items", []))
     return items
+
+
+def query_all(table, **kwargs) -> list:
+    """Return every item from a query, following pagination (see scan_all)."""
+    items = []
+    response = table.query(**kwargs)
+    items.extend(response.get("Items", []))
+    while "LastEvaluatedKey" in response:
+        response = table.query(ExclusiveStartKey=response["LastEvaluatedKey"], **kwargs)
+        items.extend(response.get("Items", []))
+    return items
+
+
+# Global secondary index on RecipeTable by owner, so a user's recipes are a
+# query instead of a scan of everyone's. Mirrors infrastructure/app_stack.py.
+RECIPE_OWNER_INDEX = "OwnerIndex"
+
+
+def table_definition(name: str, key: str) -> dict:
+    """create_table kwargs for local and test tables (moto), matching the
+    key schema and indexes AppStack deploys."""
+    definition = {
+        "TableName": name,
+        "KeySchema": [{"AttributeName": key, "KeyType": "HASH"}],
+        "AttributeDefinitions": [{"AttributeName": key, "AttributeType": "S"}],
+        "BillingMode": "PAY_PER_REQUEST",
+    }
+    if name == "RecipeTable":
+        definition["AttributeDefinitions"].append(
+            {"AttributeName": "owner_id", "AttributeType": "S"}
+        )
+        definition["GlobalSecondaryIndexes"] = [
+            {
+                "IndexName": RECIPE_OWNER_INDEX,
+                "KeySchema": [{"AttributeName": "owner_id", "KeyType": "HASH"}],
+                "Projection": {"ProjectionType": "ALL"},
+            }
+        ]
+    return definition

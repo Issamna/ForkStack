@@ -17,6 +17,8 @@ import pytest
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
+from utils.db import table_definition
+
 TABLES = {
     "RecipeTable": "recipe_id",
     "RecipeTagTable": "id",
@@ -49,12 +51,7 @@ def client():
 
         ddb = boto3.client("dynamodb", region_name="us-east-1")
         for name, key in TABLES.items():
-            ddb.create_table(
-                TableName=name,
-                KeySchema=[{"AttributeName": key, "KeyType": "HASH"}],
-                AttributeDefinitions=[{"AttributeName": key, "AttributeType": "S"}],
-                BillingMode="PAY_PER_REQUEST",
-            )
+            ddb.create_table(**table_definition(name, key))
         boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)
 
         # Services bind their table handle at import time, so they must be

@@ -26,7 +26,7 @@ class TestAuthRequired:
 @patch("services.user_service.recipe_table")
 class TestDeleteMyData:
     def test_delete_cascades_app_data(self, mock_recipe, mock_meal, mock_shop):
-        mock_recipe.scan.return_value = {
+        mock_recipe.query.return_value = {
             "Items": [{"recipe_id": "r1"}, {"recipe_id": "r2"}]
         }
         mock_recipe.delete_item.return_value = {}
@@ -42,7 +42,7 @@ class TestDeleteMyData:
         mock_shop.delete_item.assert_called_once_with(Key={"user_id": USER})
 
     def test_delete_removes_recipe_photos(self, mock_recipe, mock_meal, mock_shop):
-        mock_recipe.scan.return_value = {
+        mock_recipe.query.return_value = {
             "Items": [
                 {"recipe_id": "r1", "image_key": f"recipes/{USER}/a.jpg"},
                 {"recipe_id": "r2"},  # no photo
@@ -52,7 +52,9 @@ class TestDeleteMyData:
             r = client.delete("/users/me", headers=AUTH)
 
         assert r.status_code == 200
-        _, kwargs = mock_recipe.scan.call_args
+        _, kwargs = mock_recipe.query.call_args
         assert "image_key" in kwargs["ProjectionExpression"]
+        assert kwargs["IndexName"] == "OwnerIndex"
+        mock_recipe.scan.assert_not_called()
         delete_photo.assert_any_call(f"recipes/{USER}/a.jpg")
         assert mock_recipe.delete_item.call_count == 2

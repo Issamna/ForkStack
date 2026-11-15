@@ -41,6 +41,17 @@ class AppStack(Stack):
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.RETAIN,
         )
+        # A user's recipes are a query on this index instead of a scan of every
+        # user's recipes. Name must match RECIPE_OWNER_INDEX in src/utils/db.py.
+        # On-demand like its table; ALL projection because lists return whole
+        # recipes.
+        recipe_table.add_global_secondary_index(
+            index_name="OwnerIndex",
+            partition_key=dynamodb.Attribute(
+                name="owner_id", type=dynamodb.AttributeType.STRING
+            ),
+            projection_type=dynamodb.ProjectionType.ALL,
+        )
         recipe_tag_table = dynamodb.Table(
             self,
             "RecipeTagTable",

@@ -1,12 +1,12 @@
 import os
 
 import boto3
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Key
 from fastapi import APIRouter, Depends
 
 from dependencies import get_current_user
 from utils import photos
-from utils.db import scan_all
+from utils.db import RECIPE_OWNER_INDEX, query_all
 
 dynamodb = boto3.resource("dynamodb")
 recipe_table = dynamodb.Table(os.environ.get("RECIPE_TABLE", "RecipeTable"))
@@ -25,9 +25,10 @@ router = APIRouter()
 # a future addition).
 @router.delete("/me")
 def delete_my_data(current_user_id: str = Depends(get_current_user)):
-    owned = scan_all(
+    owned = query_all(
         recipe_table,
-        FilterExpression=Attr("owner_id").eq(current_user_id),
+        IndexName=RECIPE_OWNER_INDEX,
+        KeyConditionExpression=Key("owner_id").eq(current_user_id),
         ProjectionExpression="recipe_id, image_key",
     )
     for recipe in owned:
