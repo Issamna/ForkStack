@@ -162,7 +162,17 @@ export function useCurrentUser() {
 
 export function useSignOut(): () => Promise<void> | void {
   const clerk = IS_MOCK_AUTH ? null : useClerk();
-  if (IS_MOCK_AUTH) return () => {};
+  if (IS_MOCK_AUTH) {
+    // The signed-out flag is read once at load, so a mock sign-out reloads.
+    return () => {
+      try {
+        localStorage.setItem(MOCK_SIGNED_OUT_KEY, "1");
+      } catch {
+        // Storage blocked: the reload leaves the mock user signed in.
+      }
+      window.location.assign(appUrl("/"));
+    };
+  }
   return () => clerk!.signOut();
 }
 
