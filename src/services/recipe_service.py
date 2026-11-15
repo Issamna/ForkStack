@@ -149,15 +149,6 @@ def list_all(current_user_id: str = Depends(get_current_user)):
     return own + saved
 
 
-@router.get("/search", response_model=List[RecipeOut])
-def search(title: str, current_user_id: str = Depends(get_current_user)):
-    return [
-        _with_photo(item)
-        for item in owned_by(current_user_id)
-        if title.lower() in item["title"].lower()
-    ]
-
-
 @router.get("/{recipe_id}", response_model=RecipeOut)
 def get(recipe_id: str, user_id: str = Depends(get_current_user)):
     item = _readable_item(recipe_id, user_id)

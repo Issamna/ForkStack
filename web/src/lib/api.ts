@@ -58,8 +58,6 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   recipes: {
     list: () => req<Recipe[]>("/recipes"),
-    search: (title: string) =>
-      req<Recipe[]>(`/recipes/search?title=${encodeURIComponent(title)}`),
     get: (id: string) => req<Recipe>(`/recipes/${id}`),
     create: (r: Omit<Recipe, "recipe_id">) =>
       req<Recipe>("/recipes", { method: "POST", body: JSON.stringify(r) }),

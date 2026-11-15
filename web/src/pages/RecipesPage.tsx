@@ -8,6 +8,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
 import { recipeImage } from "../lib/imageHelper";
+import { matchRecipe } from "../lib/recipeSearch";
 import { normalizeName, scaleQuantity, servingsFactor } from "../lib/quantity";
 import type { MealEntry, Recipe, ShoppingItem } from "../lib/types";
 import { currentWeekIso, dayChip, mealLabel } from "../lib/week";
@@ -79,12 +80,22 @@ export default function RecipesPage() {
           ? r.owner_id === userId && r.is_shareable
           : !!r.saved,
     );
-    const q = filter.trim().toLowerCase();
-    const matched = q
-      ? scoped.filter((r) => r.title.toLowerCase().includes(q))
+    const matched = filter.trim()
+      ? scoped.filter((r) => matchRecipe(r, filter).matches)
       : scoped;
     return [...matched].sort((a, b) => a.title.localeCompare(b.title));
   }, [all, scope, filter, userId]);
+
+  /** recipe_id -> why a row matched, when the title alone doesn't explain it. */
+  const matchReason = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!filter.trim()) return map;
+    visible.forEach((r) => {
+      const { reason } = matchRecipe(r, filter);
+      if (reason) map.set(r.recipe_id, reason);
+    });
+    return map;
+  }, [visible, filter]);
 
   // The list heading names the chip that is selected and counts the rows shown.
   const listLabel =
@@ -465,6 +476,11 @@ export default function RecipesPage() {
                           <span className="meta block truncate">
                             {metaLine(r)}
                           </span>
+                          {matchReason.has(r.recipe_id) && (
+                            <span className="meta block truncate">
+                              {matchReason.get(r.recipe_id)}
+                            </span>
+                          )}
                         </span>
                         {r.saved && <span className="meta">Saved</span>}
                         {chip && <span className="chip-planned">{chip}</span>}

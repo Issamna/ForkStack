@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { UserProfile, useCurrentUser, useSignOut } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
 import BookmarkletLink from "../components/BookmarkletLink";
+import RecipeImportSection from "../components/RecipeImportSection";
 import { api, ApiError } from "../lib/api";
 import {
   getDefaultServings,
@@ -47,7 +48,7 @@ export default function AccountPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
+  const loadRecipeCount = useCallback(() => {
     api.recipes
       .list()
       .then((rs) =>
@@ -55,6 +56,8 @@ export default function AccountPage() {
       )
       .catch(() => setRecipeCount(null));
   }, [user?.id]);
+
+  useEffect(loadRecipeCount, [loadRecipeCount]);
 
   function noteSaved() {
     setSavedAt("Saved on this device");
@@ -369,6 +372,8 @@ export default function AccountPage() {
                 </p>
               )}
             </section>
+
+            <RecipeImportSection onImported={loadRecipeCount} />
 
             <section className="card-surface p-4 sm:p-[18px]">
               <h2 className="font-serif text-[21px] font-semibold text-primary">
